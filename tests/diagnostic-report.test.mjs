@@ -207,9 +207,82 @@ test('page preview caps merged SEO and GEO pages at eight without changing the f
   for (const url of urls.slice(8)) assert.ok(!html.includes(`data-page-url="${url}"`));
   assert.match(html, /已展示 8 \/ 12 个采样页面/);
   assert.match(html, /href="#tab-site-links" data-open-site-links/);
-  for (const id of ['diagnosis-pages', 'diagnosis-snapshot']) assert.ok(html.includes(`id="${id}" open`));
+  for (const id of ['diagnosis-priority-actions', 'diagnosis-verification', 'diagnosis-platforms', 'diagnosis-pages', 'diagnosis-snapshot']) {
+    assert.ok(html.includes(`id="${id}">`), `${id} should be collapsed by default`);
+    assert.ok(!html.includes(`id="${id}" open`), `${id} must not be open by default`);
+  }
   assert.equal(buildDiagnosticData(result).pages.length, 12);
   assert.equal(JSON.stringify(result), original);
+});
+
+test('navigating to #diagnosis-actions opens both collapsed priority and verification panels', () => {
+  const handlers = {};
+  let scrolls = 0;
+  const childA = { open: false };
+  const childB = { open: false };
+  const section = {
+    tagName: 'SECTION',
+    querySelectorAll: selector => selector === ':scope > details' ? [childA, childB] : [],
+    scrollIntoView: () => { scrolls++; }
+  };
+  const host = {
+    querySelector: selector => selector === '.diagnostic-report' ? {} : selector === '#diagnosis-actions' ? section : null,
+    addEventListener: (name, handler) => { handlers[name] = handler; }
+  };
+  const link = { getAttribute: () => '#diagnosis-actions', hasAttribute: () => false };
+  const event = new Event('click', { cancelable: true });
+  Object.defineProperty(event, 'target', { value: { closest: () => link } });
+  mountDiagnosticReport(host);
+  handlers.click(event);
+  assert.equal(event.defaultPrevented, true);
+  assert.equal(childA.open, true);
+  assert.equal(childB.open, true);
+  assert.equal(scrolls, 1);
+});
+
+test('expanded site snapshot formats schema types, entity signals, social metadata and headers cleanly', () => {
+  const html = render({
+    geo: { score: 82, dimensions: {}, pages: [] },
+    discovery: {
+      url: 'https://example.com/',
+      final_url: 'https://example.com/',
+      site_snapshot_version: 'snapshot-v3',
+      profiled_page_count: 8,
+      fetch: { status_code: 200, response_time_ms: 245, headers: { Server: 'nginx', 'Content-Type': 'text/html' } },
+      homepage: {
+        title: 'Example Brand',
+        meta_description: 'Concise description',
+        h1: 'Welcome',
+        lang: 'zh-CN',
+        word_count: 1200,
+        html_length: 65536,
+        headings: [{ level: 'h1', text: 'Welcome' }],
+        images: [{ src: '/hero.png' }],
+        internal_links: ['/about'],
+        external_links: ['https://other.example'],
+        json_ld_blocks: [{}],
+        open_graph: { 'og:title': 'OG Title', 'og:url': 'https://example.com/' },
+        twitter_cards: { 'twitter:card': 'summary_large_image' }
+      },
+      robots: { exists: true },
+      sitemap: { exists: true, discovered_urls: ['https://example.com/'] },
+      llms: { exists: false },
+      schema_summary: { json_ld_present: true, types: ['Organization', 'Product'] },
+      site_signals: { company_name_detected: true, detected_company_name: 'Example Co', homepage_brand_mentions: 6, email_detected: true, address_detected: false }
+    }
+  });
+  const snapshot = html.split('id="diagnosis-snapshot"')[1].split('id="diagnosis-method"')[0];
+  assert.match(snapshot, /class="dr-snap-kpis"/);
+  assert.match(snapshot, /class="dr-snapshot-grid"/);
+  assert.match(snapshot, /class="dr-tag">Organization<\/span>/);
+  assert.match(snapshot, /class="dr-tag">Product<\/span>/);
+  assert.match(snapshot, /Example Co/);
+  assert.match(snapshot, /class="dr-signal-pill is-yes"/);
+  assert.match(snapshot, /class="dr-signal-pill is-no"/);
+  assert.match(snapshot, /<code>og:title<\/code>/);
+  assert.match(snapshot, /<code>twitter:card<\/code>/);
+  assert.match(snapshot, /class="dr-header-grid"/);
+  assert.match(snapshot, /<code>Server<\/code>/);
 });
 
 for (const action of ['view-more', 'page-outside-preview']) {

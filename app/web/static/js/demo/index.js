@@ -1,13 +1,13 @@
 import { renderContentAuditReport } from './content-report.js';
-import { renderGeoAuditReport } from './geo-report.js?v=20261112-report-links';
-import { mountDiagnosticReport } from './diagnostic-report.js?v=20261112-report-links';
-import { withAuditScope, renderSinglePageReport } from './page-audit.js?v=20261110-scope';
+import { renderGeoAuditReport } from './geo-report.js?v=20261207-ui-polish';
+import { mountDiagnosticReport } from './diagnostic-report.js?v=20261207-ui-polish';
+import { withAuditScope, renderSinglePageReport } from './page-audit.js?v=20261207-ui-polish';
 import { renderEntityGraph } from './entity-graph.js';
 import { renderStructureGraph } from './knowledge-graph.js';
 import { mountPerceptionClouds } from './perception-cloud.js';
-import { renderSeoAuditReport } from './seo-report.js?v=20261112-report-links';
-import { renderSiteAuditReport } from './site-report.js?v=20261112-report-links';
-import { getCachedReportHtml as readReportCache, setCachedReportHtml as writeReportCache } from './report-cache.js?v=20261112-report-links';
+import { renderSeoAuditReport } from './seo-report.js?v=20261207-ui-polish';
+import { renderSiteAuditReport } from './site-report.js?v=20261207-ui-polish';
+import { getCachedReportHtml as readReportCache, setCachedReportHtml as writeReportCache } from './report-cache.js?v=20261207-ui-polish';
 import { createSiteLinksExplorer } from './site-links.js?v=20261112-report-links';
 import { buildReportShareUrl } from './report-share.js?v=20261112-report-share';
 import {

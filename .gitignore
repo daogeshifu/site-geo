@@ -217,3 +217,4 @@ config.py
 config*
 **/*cache*/
 nohup.out
+*.pptx
