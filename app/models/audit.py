@@ -341,8 +341,12 @@ class SeoDimensionResult(BaseModel):
     key: str
     label: str
     weight: float
-    score: int
+    score: float | None = None
     status: str
+    earned_points: float = 0.0
+    applicable_points: float = 0.0
+    measured_points: float = 0.0
+    evidence_coverage: float = 0.0
     summary: str = ""
     highlights: list[str] = Field(default_factory=list)
     issues: list[str] = Field(default_factory=list)
@@ -397,7 +401,10 @@ class SeoAuditResult(BaseAuditResult):
 
     # Results saved before v2 carried no version on the audit itself.
     scoring_version: str = "seo-audit-v1"
-    overall_score: int
+    score: float | None = None
+    overall_score: float | None = None
+    provisional: bool = False
+    evidence_coverage: float | None = None
     dimensions: dict[str, SeoDimensionResult] = Field(default_factory=dict)
     weighted_scores: dict[str, Any] = Field(default_factory=dict)
     rule_scores: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)
@@ -409,7 +416,7 @@ class SeoAuditResult(BaseAuditResult):
     sampled_pages: list[SeoSamplePageResult] = Field(default_factory=list)
     coverage_summary: dict[str, Any] = Field(default_factory=dict)
     measurements: dict[str, Any] = Field(default_factory=dict)
-    supporting_scores: dict[str, int] = Field(default_factory=dict)
+    supporting_scores: dict[str, int | float | None] = Field(default_factory=dict)
 
 
 class SeoSummaryResult(BaseModel):
@@ -417,8 +424,10 @@ class SeoSummaryResult(BaseModel):
 
     score_range: dict[str, Any] = Field(default_factory=dict)
 
-    overall_score: int
+    overall_score: float | None = None
     status: str
+    provisional: bool = False
+    evidence_coverage: float | None = None
     scoring_version: str = "seo-audit-v1"
     audit_mode: str = "standard"
     llm_enhanced: bool = False

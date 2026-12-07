@@ -100,9 +100,37 @@ def test_na_and_unknown_have_different_denominators():
     evidence["hreflang"] = [{"value": None, "na": True}]
     weighted, bounds = aggregate(evidence, "zh")[1:]
     assert weighted["technical"]["applicable_points"] == 23
-    assert bounds == {"min": 100, "max": 100, "provisional": False}
+    assert weighted["technical"]["measured_points"] == 23
+    assert weighted["technical"]["evidence_coverage"] == 1.0
+    assert bounds == {"score": 100.0, "min": 100.0, "max": 100.0, "provisional": False, "evidence_coverage": 1.0}
+    # Unknown checks stay out of the measured denominator (matching GEO / SGEO) and widen score_range.
     evidence["cwv_mobile"] = [{"value": None}]
-    assert aggregate(evidence, "zh")[2] == {"min": 98, "max": 100, "provisional": True}
+    weighted, bounds = aggregate(evidence, "zh")[1:]
+    assert weighted["performance"]["raw_score"] == 100.0
+    assert weighted["performance"]["measured_points"] == 8.0
+    assert weighted["performance"]["applicable_points"] == 10.0
+    assert weighted["performance"]["evidence_coverage"] == 0.8
+    assert bounds == {"score": 100.0, "min": 98.0, "max": 100.0, "provisional": True, "evidence_coverage": 0.98}
+
+
+def test_seo_scoring_normalizes_by_effective_weight_like_geo():
+    # Five dimensions score 80/100; performance (10%) is entirely unmeasured.
+    evidence = {r.key: [{"value": 0.8}] for rules in RULES.values() for r in rules}
+    for rule in RULES["performance"]:
+        evidence[rule.key] = [{"value": None}]
+    _, weighted, bounds = aggregate(evidence, "zh")
+    assert weighted["performance"]["raw_score"] is None
+    assert weighted["performance"]["weighted_value"] is None
+    assert weighted["performance"]["effective_weight"] == 0.0
+    assert weighted["performance"]["evidence_coverage"] == 0.0
+    assert bounds == {"score": 80.0, "min": 72.0, "max": 82.0, "provisional": True, "evidence_coverage": 0.9}
+    assert round(sum(v["weighted_value"] for v in weighted.values() if v["weighted_value"] is not None), 2) == 80.0
+
+    # All dimensions unmeasured -> score is None, range [0, 100], provisional True.
+    empty = {r.key: [{"value": None}] for rules in RULES.values() for r in rules}
+    assert aggregate(empty, "zh")[2] == {
+        "score": None, "min": 0.0, "max": 100.0, "provisional": True, "evidence_coverage": 0.0,
+    }
 
 
 def test_measurement_pipeline_reads_each_strategy_and_browser_once(monkeypatch):

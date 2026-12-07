@@ -675,7 +675,8 @@ class SeoAuditService(AuditBaseService):
         schema_result,
         visibility,
         checks: list[dict[str, Any]],
-        scores: dict[str, int],
+        scores: dict[str, float | None],
+        weighted_scores: dict[str, dict[str, Any]] | None = None,
     ) -> dict[str, SeoDimensionResult]:
         grouped_issues: dict[str, list[str]] = defaultdict(list)
         grouped_recommendations: dict[str, list[str]] = defaultdict(list)
@@ -731,13 +732,24 @@ class SeoAuditService(AuditBaseService):
         }
         cards: dict[str, SeoDimensionResult] = {}
         for key, payload in dimension_inputs.items():
-            score = self.scoring.clamp_score(scores[key])
+            raw_score = scores.get(key)
+            metric = (weighted_scores or {}).get(key) or {}
+            score = None if raw_score is None else max(0.0, min(100.0, round(float(raw_score), 2)))
+            applicable_points = float(metric.get("applicable_points", 0.0) or 0.0)
+            measured_points = float(metric.get("measured_points", 0.0) or 0.0)
+            earned_points = float(metric.get("earned_points", 0.0) or 0.0)
+            evidence_coverage = float(metric.get("evidence_coverage", 1.0 if score is not None else 0.0))
+            dim_provisional = score is None or (applicable_points > 0 and measured_points + 1e-8 < applicable_points)
             cards[key] = SeoDimensionResult(
                 key=key,
                 label=payload["label"],
                 weight=self.WEIGHT_PERCENT[key] / 100,
                 score=score,
-                status=self.scoring.status_from_score(score),
+                status="provisional" if dim_provisional else self.scoring.status_from_score(score or 0),
+                earned_points=earned_points,
+                applicable_points=applicable_points,
+                measured_points=measured_points,
+                evidence_coverage=evidence_coverage,
                 summary=payload["summary"],
                 highlights=payload["highlights"],
                 issues=grouped_issues.get(key, [])[:4],
@@ -967,7 +979,9 @@ class SeoAuditService(AuditBaseService):
             target_keywords or {}, feedback_lang, targets,
         )
         raw_scores = {key: row["raw_score"] for key, row in weighted_scores.items()}
-        overall_score = score_range["min"]
+        overall_score = score_range["score"]
+        provisional = bool(score_range.get("provisional"))
+        evidence_coverage = score_range.get("evidence_coverage")
 
         checks = self._build_checks(
             feedback_lang=feedback_lang,
@@ -992,11 +1006,8 @@ class SeoAuditService(AuditBaseService):
             visibility=visibility,
             checks=checks,
             scores=raw_scores,
+            weighted_scores=weighted_scores,
         )
-
-        for key, dimension in dimensions.items():
-            if weighted_scores[key]["weighted_value"] < weighted_scores[key]["possible_value"]:
-                dimension.status = "provisional"
 
         coverage_summary = {
             "total_checks": len(coverage_checks),
@@ -1004,6 +1015,7 @@ class SeoAuditService(AuditBaseService):
             "failed_checks": sum(1 for item in coverage_checks if item.status == "fail"),
             "unknown_checks": sum(1 for item in coverage_checks if item.status == "unknown"),
             "na_checks": sum(1 for item in coverage_checks if item.status == "na"),
+            "evidence_coverage": evidence_coverage,
         }
         measurements = {
             "sampled_url_count": len(samples),
@@ -1021,7 +1033,7 @@ class SeoAuditService(AuditBaseService):
         quick_wins = [item.recommendation for item in issues_table[:5]]
         processing_notes = [
             self._t(feedback_lang, "基于 discovery snapshot + 采样页面做站点级 SEO 诊断。", "Site-level SEO audit based on the discovery snapshot plus sampled pages."),
-            self._t(feedback_lang, "真实体验项只采用 PSI 返回的 URL 级 CrUX 指标；待核验项显示在分数区间内。", "Field experience uses URL-level CrUX metrics from PSI. Unverified items remain in the score range."),
+            self._t(feedback_lang, "真实体验项只采用 PSI 返回的 URL 级 CrUX 指标；总分与维度分按已核验适用项加权计算，待核验项保留在证据覆盖率与分数区间内。", "Field experience uses URL-level CrUX metrics from PSI. Overall and dimension scores are weighted from verified applicable checks; unverified items remain in evidence coverage and score bounds."),
             self._t(feedback_lang, "竞品 SERP 与关键词地图未接入外部数据源时，报告以站内结构与内容信号为主。", "Without external SERP data, the report emphasizes on-site structure and content signals."),
         ]
 
@@ -1029,7 +1041,9 @@ class SeoAuditService(AuditBaseService):
             scoring_version=SEO_SCORING_VERSION,
             score=overall_score,
             overall_score=overall_score,
-            status=self.scoring.status_from_score(overall_score),
+            status="provisional" if provisional else self.scoring.status_from_score(overall_score or 0),
+            provisional=provisional,
+            evidence_coverage=evidence_coverage,
             findings={
                 "top_issues": top_issues,
                 "quick_wins": quick_wins,
@@ -1078,7 +1092,10 @@ class SeoAuditService(AuditBaseService):
         return result
 
     def summarize(self, audit_result: SeoAuditResult, *, feedback_lang: str = "en") -> SeoSummaryResult:
-        ordered_dimensions = sorted(audit_result.dimensions.values(), key=lambda item: item.score)
+        ordered_dimensions = sorted(
+            audit_result.dimensions.values(),
+            key=lambda item: (item.score is None, item.score if item.score is not None else 101),
+        )
         top_issues = audit_result.issues[:5]
         quick_wins = audit_result.recommendations[:5]
         roadmap_by_phase: dict[str, list[SeoRoadmapItem]] = {"0-30": [], "31-60": [], "61-90": []}
@@ -1093,33 +1110,44 @@ class SeoAuditService(AuditBaseService):
             )
             for road in audit_result.roadmap[:6]
         ]
+        score_text = (
+            f"{audit_result.overall_score:g}/100"
+            if audit_result.overall_score is not None
+            else self._t(feedback_lang, "待核验", "unverified")
+        )
         summary_text = self._t(
             feedback_lang,
             (
-                f"站点当前 Google SEO 健康度为 {audit_result.overall_score}/100。"
+                f"站点当前 Google SEO 健康度为 {score_text}。"
                 f"最大短板集中在 {ordered_dimensions[0].label if ordered_dimensions else 'Technical SEO'}"
                 f"{f' 与 {ordered_dimensions[1].label}' if len(ordered_dimensions) > 1 else ''}。"
                 "优先修复抓取/规范化阻断项，再推进页面级元数据、内容深度和结构化数据。"
             ),
             (
-                f"The site currently scores {audit_result.overall_score}/100 for Google SEO health. "
+                f"The site currently scores {score_text} for Google SEO health. "
                 f"The biggest gaps are in {ordered_dimensions[0].label if ordered_dimensions else 'Technical SEO'}"
                 f"{f' and {ordered_dimensions[1].label}' if len(ordered_dimensions) > 1 else ''}. "
                 "Fix crawl and canonical blockers first, then deepen metadata, content quality, and structured data."
             ),
         )
         bounds = audit_result.score_range
-        if bounds.get("provisional"):
+        provisional = bool(audit_result.provisional or bounds.get("provisional"))
+        coverage = audit_result.evidence_coverage if audit_result.evidence_coverage is not None else bounds.get("evidence_coverage")
+        if provisional and "min" in bounds and "max" in bounds:
+            cov_zh = f"，证据覆盖率 {coverage * 100:.1f}%" if coverage is not None else ""
+            cov_en = f", evidence coverage {coverage * 100:.1f}%" if coverage is not None else ""
             summary_text = self._t(
                 feedback_lang,
-                f"SEO 已核验得分 {bounds['min']}/100。计入待核验项目后，得分范围为 {bounds['min']}–{bounds['max']} 分。",
-                f"Confirmed SEO score: {bounds['min']}/100. With outstanding evidence, the score range is {bounds['min']}–{bounds['max']}.",
+                f"SEO 暂定得分 {score_text}（分数区间 {bounds['min']:g}–{bounds['max']:g} 分{cov_zh}）。",
+                f"Provisional SEO score: {score_text} (score range {bounds['min']:g}–{bounds['max']:g}{cov_en}).",
             )
         return SeoSummaryResult(
             score_range=bounds,
             scoring_version=audit_result.scoring_version,
             overall_score=audit_result.overall_score,
             status=audit_result.status,
+            provisional=provisional,
+            evidence_coverage=coverage,
             audit_mode=audit_result.audit_mode,
             llm_enhanced=audit_result.llm_enhanced,
             llm_provider=audit_result.llm_provider,
@@ -1130,6 +1158,7 @@ class SeoAuditService(AuditBaseService):
                     "label": value.label,
                     "score": value.score,
                     "weight": value.weight,
+                    "evidence_coverage": value.evidence_coverage,
                 }
                 for key, value in audit_result.dimensions.items()
             },

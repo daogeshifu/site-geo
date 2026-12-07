@@ -217,12 +217,25 @@ td code { padding: 1px 4px; border-radius: 3px; color: #395476; background: #f1f
 .scoring-formula > span { grid-column: 2; color: var(--slate); font-size: 12px; line-height: 1.8; }
 #seo-scoring .scoring-card-header { margin-bottom: 0; }
 #seo-scoring .scoring-rule-label { font-weight: 600; }
-#seo-scoring .reference-details { margin-top: 18px; }
-#seo-scoring .reference-details .doc-note { margin: 0 4px 16px; }
-.evidence-pillars { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 18px; margin: 0 4px 14px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 6px; background: var(--cloud); }
+.evidence-section { margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--line); }
+.evidence-section-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 14px; }
+.evidence-section-head .subheading { margin: 0; }
+.evidence-pillars { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 18px; margin: 0 0 14px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 6px; background: var(--cloud); }
 .evidence-pillars strong { display: block; color: var(--ink); font-size: 12px; font-weight: 600; }
 .evidence-pillars p { margin: 4px 0 0; color: var(--slate); font-size: 11px; line-height: 1.75; }
-.evidence-list { margin: 0; padding: 0 4px 14px; border-top: 1px solid var(--line); list-style: none; }
+.evidence-list { margin: 0; padding: 0 4px 4px; border-top: 1px solid var(--line); list-style: none; }
+.evidence-section .doc-note { margin: 6px 4px 14px; }
+[data-evidence-expandable][data-expanded="false"] [data-evidence-extra] { display: none; }
+.evidence-toggle-bar { margin-top: 8px; padding-top: 10px; border-top: 1px solid #edf1f6; }
+.evidence-toggle { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 14px; border: 1px solid var(--line); border-radius: 6px; color: var(--blue); background: var(--cloud); font-size: 12px; font-weight: 600; text-align: left; transition: background .15s ease, border-color .15s ease; }
+.evidence-toggle:hover { border-color: #c5d5f6; background: #eef3fe; }
+.evidence-toggle-close { display: none; }
+.evidence-toggle-hint { color: var(--slate); font-size: 11px; font-weight: 400; }
+.evidence-toggle > .icon { margin-left: auto; color: var(--blue); transition: transform .15s ease; }
+[data-evidence-expandable][data-expanded="true"] .evidence-toggle-open,
+[data-evidence-expandable][data-expanded="true"] .evidence-toggle-hint { display: none; }
+[data-evidence-expandable][data-expanded="true"] .evidence-toggle-close { display: inline; }
+[data-evidence-expandable][data-expanded="true"] .evidence-toggle > .icon { transform: rotate(180deg); }
 .evidence-item { padding: 14px 0; font-size: 12px; line-height: 1.8; }
 .evidence-item + .evidence-item { border-top: 1px solid #edf1f6; }
 .evidence-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px 14px; }
@@ -367,6 +380,7 @@ td code { padding: 1px 4px; border-radius: 3px; color: #395476; background: #f1f
   .dimension-subtitle { display: none; }
   .evidence-pillars { grid-template-columns: 1fr; gap: 10px; }
   .evidence-link-group { grid-template-columns: 1fr; gap: 4px; }
+  .evidence-toggle-hint { display: none; }
   .dim-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 12px; font-size: 11px; }
   .dim-row-note { grid-template-columns: 1fr; }
   .dimension-body { padding-right: 0; padding-left: 0; }
@@ -393,7 +407,8 @@ td code { padding: 1px 4px; border-radius: 3px; color: #395476; background: #f1f
   .scoring-formula > span { grid-column: 1; }
 }
 @media print {
-  .docs-header, .docs-sidebar, .mobile-docs-bar, .docs-next, .docs-footer, .code-copy, .endpoint-copy, .checklist-controls, .skip-link { display: none !important; }
+  .docs-header, .docs-sidebar, .mobile-docs-bar, .docs-next, .docs-footer, .code-copy, .endpoint-copy, .checklist-controls, .skip-link, .evidence-toggle-bar { display: none !important; }
+  [data-evidence-expandable][data-expanded="false"] [data-evidence-extra] { display: revert !important; }
   .docs-layout { display: block; }
   .docs-main { padding: 0; }
   .doc-section, .chapter-heading { break-inside: avoid; }

@@ -52,28 +52,37 @@ def test_seo_awards_the_percentage_shown_on_each_rule_card() -> None:
             assert 1 <= rule.points <= 5
             observations[rule.key] = [{"value": 1}]
     _, full, bounds = aggregate(observations, "zh")
-    assert bounds == {"min": 100, "max": 100, "provisional": False}
+    assert bounds == {"score": 100.0, "min": 100.0, "max": 100.0, "provisional": False, "evidence_coverage": 1.0}
     assert all(full[k]["weighted_value"] == w for k, w in weights.items())
     for evidence in observations.values():
         evidence[0]["value"] = 0
-    assert aggregate(observations, "zh")[2] == {"min": 0, "max": 0, "provisional": False}
+    assert aggregate(observations, "zh")[2] == {
+        "score": 0.0, "min": 0.0, "max": 0.0, "provisional": False, "evidence_coverage": 1.0,
+    }
 
 
 def test_seo_scoring_docs_include_official_evidence_basis_for_every_dimension() -> None:
     docs = BeautifulSoup(TestClient(app).get("/api-doc").text, "html.parser")
     section = docs.select_one("#seo-scoring")
-    details = section.select_one("#seo-evidence")
-    assert details is not None
-    assert "证据说明" in details.select_one("summary").get_text(" ", strip=True)
+    evidence = section.select_one("#seo-evidence")
+    assert evidence is not None
+    assert evidence.get("data-expanded") == "false"
+    assert "证据说明" in evidence.select_one(".evidence-section-head").get_text(" ", strip=True)
+    assert evidence.select_one(".evidence-pillars") is not None
+    toggle = evidence.select_one("[data-evidence-toggle]")
+    assert toggle is not None and toggle.get("aria-expanded") == "false"
     assert "辅助检查与人工复核（不计分）" not in section.get_text()
-    items = details.select("[data-evidence-dimension]")
+    items = evidence.select("[data-evidence-dimension]")
     assert [item["data-evidence-dimension"] for item in items] == list(RULES.keys())
+    # First dimension is shown by default; the remaining 5 dimensions are collapsed until expanded.
+    assert not items[0].has_attr("data-evidence-extra")
+    assert all(item.has_attr("data-evidence-extra") for item in items[1:])
     for item in items:
         links = [a["href"] for a in item.select("a[href]")]
         assert links and all(href.startswith("https://") for href in links)
         assert any("semrush.com/" in href for href in links)
         assert any("ahrefs.com/" in href for href in links)
-    hrefs = {a["href"] for a in details.select("a[href]")}
+    hrefs = {a["href"] for a in evidence.select("a[href]")}
     assert "https://pagespeed.web.dev/" in hrefs
     assert "https://developers.google.com/speed/docs/insights/v5/get-started" in hrefs
     assert "https://developers.google.com/search/docs/appearance/core-web-vitals" in hrefs
@@ -91,14 +100,14 @@ def test_seo_scoring_docs_include_formula_and_calculation_rules() -> None:
     formula = section.select_one(".scoring-formula")
     assert formula is not None
     assert formula.select_one("strong").get_text(strip=True) == "SEO 总分"
-    assert formula.select_one("p").get_text(strip=True) == "Σ（维度分 × 维度权重）"
+    assert formula.select_one("p").get_text(strip=True) == "Σ（有效维度分 × 维度权重）÷ 有效权重之和"
     formula_note = formula.select_one("span").get_text(" ", strip=True)
-    assert "维度分 = 维度已确认得分 ÷ 维度适用满分 × 100" in formula_note
-    assert "单项得分 = 基础满分 × 已核验样本得分之和 ÷ 适用样本数" in formula_note
+    assert "维度分 = 维度已获积分 ÷ 维度已测积分 × 100" in formula_note
+    assert "证据覆盖率" in formula_note
     headings = [node.get_text(strip=True) for node in section.select("h3.subheading")]
-    assert "计分与汇总规则" in headings
+    assert "统一计分与汇总规则" in headings
     rules_text = section.get_text(" ", strip=True)
-    assert "earned = 基础满分 × Σ(已核验样本得分) ÷ 适用样本数" in rules_text
+    assert "已测积分 = 基础满分 × 已核验样本数 ÷ 适用样本数" in rules_text
     assert "score_range.min" in rules_text
     assert "score_range.max" in rules_text
 

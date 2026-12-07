@@ -188,4 +188,17 @@
   search.addEventListener('input', filterChecks);
   dimension.addEventListener('change', filterChecks);
   document.querySelector('.checklist-controls').hidden = false;
+
+  document.querySelectorAll('[data-evidence-expandable]').forEach((container) => {
+    const toggle = container.querySelector('[data-evidence-toggle]');
+    if (!toggle) return;
+    toggle.addEventListener('click', () => {
+      const expanded = container.getAttribute('data-expanded') === 'true';
+      container.setAttribute('data-expanded', String(!expanded));
+      toggle.setAttribute('aria-expanded', String(!expanded));
+      if (expanded && container.getBoundingClientRect().top < 96) {
+        container.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+  });
 })();

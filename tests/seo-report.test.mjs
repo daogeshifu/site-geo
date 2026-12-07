@@ -64,15 +64,19 @@ test('SEO reports show the stored scoring version and its dimension weight', () 
   assert.match(historical, /report-dim-pill">23.2%/);
 });
 
-test('v3 reports show the score interval, base rule points and unscored advisory evidence', () => {
-  const seo = {scoring_version: 'seo-audit-v3', overall_score: 70,
-    score_range: {min: 70, max: 76, provisional: true},
-    dimensions: {technical: {key: 'technical', label: 'Technical SEO', score: 80, weight: .25}},
+test('v3 reports show the score interval, evidence coverage, base rule points and unscored advisory evidence', () => {
+  const seo = {scoring_version: 'seo-audit-v3', overall_score: 74, provisional: true, evidence_coverage: 0.92,
+    score_range: {score: 74, min: 70, max: 76, provisional: true, evidence_coverage: 0.92},
+    dimensions: {technical: {key: 'technical', label: 'Technical SEO', score: 80, weight: .25,
+      earned_points: 17.6, measured_points: 22, applicable_points: 25, evidence_coverage: 0.88}},
     rule_scores: {technical: [{key: 'render', title: '渲染对照', earned: 0, max_points: 3,
       status: 'unknown', evidence: [{url: 'https://example.com/product', value: null}]}]},
     advisories: [{key: 'keywords', title: '目标关键词相关性', status: 'needs_input'}]};
   const html = render(seo);
+  assert.match(html, /证据覆盖率 <b>92%<\/b>/);
   assert.match(html, /70–76/);
+  assert.match(html, /证据 88%/);
+  assert.match(html, /17.6 \/ 22/);
   assert.match(html, /渲染对照/);
   assert.match(html, /0 \/ 3 基础分/);
   assert.match(html, /目标关键词相关性/);

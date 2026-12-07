@@ -254,11 +254,22 @@ def build_seo_excel_export(task) -> tuple[bytes, str]:
     if rule_scores or advisories:
         score_range = seo.get("score_range") or {}
         version = _text(seo.get("scoring_version"), "-")
+        overall = seo.get("overall_score")
+        if overall is None:
+            overall = score_range.get("score")
+        coverage = seo.get("evidence_coverage")
+        if coverage is None:
+            coverage = score_range.get("evidence_coverage")
         if "min" in score_range and "max" in score_range:
-            score_text = (f"{score_range['min']}–{score_range['max']}/100（含待核验项）"
-                          if score_range.get("provisional") else f"{score_range['min']}/100")
+            if score_range.get("provisional"):
+                head = f"{overall:g}/100" if isinstance(overall, (int, float)) else "待核验"
+                cov_part = f"，覆盖率 {coverage * 100:.1f}%" if isinstance(coverage, (int, float)) else ""
+                score_text = f"{head}（暂定，区间 {score_range['min']:g}–{score_range['max']:g}{cov_part}）"
+            else:
+                val = overall if isinstance(overall, (int, float)) else score_range["min"]
+                score_text = f"{val:g}/100"
         else:
-            score_text = f"{_text(seo.get('overall_score'), '-')}/100"
+            score_text = f"{_text(overall, '-')}/100"
         rule_context = f"{context}    评分版本：{version}    总分：{score_text}"
         rule_headers = ["维度", "检查细项", "得分", "基础满分", "状态", "已测 / 适用", "证据 / 核验说明"]
         rule_sheet = workbook.add_worksheet("评分细则")

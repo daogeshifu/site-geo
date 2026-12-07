@@ -28,13 +28,24 @@ class SeoReportService:
         for key, value in seo.weighted_scores.items():
             dimension = seo.dimensions.get(key)
             weight = value.get("normalized_weight", value["raw_weight"])
+            raw_score = value.get("raw_score")
+            score_cell = f"{raw_score:g}/100" if raw_score is not None else "Unverified"
+            weighted_cell = f"{value['weighted_value']:g}" if value.get("weighted_value") is not None else "-"
             weighted_rows.append(
-                f"| {dimension.label if dimension else key} | {weight * 100:g}% | {value['raw_score']}/100 | {value['weighted_value']} |"
+                f"| {dimension.label if dimension else key} | {weight * 100:g}% | {score_cell} | {weighted_cell} |"
             )
 
         point_sections = []
         if seo.rule_scores:
-            point_sections.extend(["## SEO rule points", "", f"Confirmed to possible score: {seo.score_range['min']}–{seo.score_range['max']}/100", ""])
+            coverage = seo.evidence_coverage if seo.evidence_coverage is not None else seo.score_range.get("evidence_coverage")
+            cov_text = f" · Evidence coverage: {coverage * 100:.1f}%" if coverage is not None else ""
+            overall_text = f"{summary.overall_score:g}/100" if summary.overall_score is not None else "Unverified"
+            range_text = (
+                f" · Score range: {seo.score_range['min']:g}–{seo.score_range['max']:g}/100"
+                if "min" in seo.score_range and "max" in seo.score_range
+                else ""
+            )
+            point_sections.extend(["## SEO rule points", "", f"Score: {overall_text}{range_text}{cov_text}", ""])
             for dimension, rows in seo.rule_scores.items():
                 label = seo.dimensions[dimension].label if dimension in seo.dimensions else dimension
                 point_sections.extend([f"### {label}", "", "| Rule | Earned / base points | Status |", "|---|---:|---|"])
@@ -69,15 +80,19 @@ class SeoReportService:
             for item in seo.sampled_pages
         ]
         dimension_sections = []
-        for dimension in sorted(seo.dimensions.values(), key=lambda item: item.score):
+        for dimension in sorted(
+            seo.dimensions.values(),
+            key=lambda item: (item.score is None, item.score if item.score is not None else 101),
+        ):
             highlight_lines = [f"- {item}" for item in dimension.highlights[:4]] or ["- No explicit strengths recorded."]
             issue_lines = [f"- {item}" for item in dimension.issues[:4]] or ["- No explicit gaps recorded."]
             recommendation_lines = [f"- {item}" for item in dimension.recommendations[:4]] or [
                 "- Maintain current implementation and continue monitoring."
             ]
+            dim_score_label = f"{dimension.score:g}/100" if dimension.score is not None else "Unverified"
             dimension_sections.extend(
                 [
-                    f"### {dimension.label} ({dimension.score}/100)",
+                    f"### {dimension.label} ({dim_score_label})",
                     "",
                     dimension.summary,
                     "",
@@ -104,6 +119,10 @@ class SeoReportService:
         roadmap_31_60_lines = [self._roadmap_row(item) for item in roadmap_phases.get("31-60", [])] or ["| - | - | - | - | - |"]
         roadmap_61_90_lines = [self._roadmap_row(item) for item in roadmap_phases.get("61-90", [])] or ["| - | - | - | - | - |"]
 
+        overall_display = f"{summary.overall_score:g}/100" if summary.overall_score is not None else "Unverified"
+        weighted_sum = sum(
+            item["weighted_value"] for item in seo.weighted_scores.values() if item.get("weighted_value") is not None
+        )
         return "\n".join(
             [
                 f"# Google SEO Audit Report: {discovery.domain or url}",
@@ -115,7 +134,7 @@ class SeoReportService:
                 "",
                 "## Executive Summary",
                 "",
-                f"**SEO Health Score: {summary.overall_score}/100**",
+                f"**SEO Health Score: {overall_display}**",
                 "",
                 summary.summary,
                 "",
@@ -130,7 +149,7 @@ class SeoReportService:
                 "| Dimension | Weight | Score | Weighted Contribution |",
                 "|---|---:|---:|---:|",
                 *weighted_rows,
-                f"| **Overall** | **100%** | **{summary.overall_score}/100** | **{sum(item['weighted_value'] for item in seo.weighted_scores.values()):.2f}** |",
+                f"| **Overall** | **100%** | **{overall_display}** | **{weighted_sum:.2f}** |",
                 "",
                 *point_sections,
                 "## Coverage Checklist",

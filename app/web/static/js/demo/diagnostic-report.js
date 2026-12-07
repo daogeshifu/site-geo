@@ -194,7 +194,7 @@ function renderOverview(task, data, lang) {
   const summary = seo && !geo ? result.summary || {} : result.seo_summary || {};
   const scores = [
     ...(data.sgeo ? [{ label: tx(lang, 'SGEO 搜索就绪度', 'SGEO search readiness'), score: data.sgeo.score, status: data.sgeo.readiness_status || data.sgeo.status, note: data.sgeo.provisional ? tx(lang, '暂定评分', 'Provisional score') : data.sgeo.scoring_version }] : []),
-    ...(seo ? [{ label: tx(lang, 'SEO 健康分', 'SEO health score'), score: seo.overall_score ?? seo.score ?? summary.overall_score, status: seo.score_range?.provisional ? 'provisional' : seo.status || summary.status, note: data.seoVersion }] : []),
+    ...(seo ? [{ label: tx(lang, 'SEO 健康分', 'SEO health score'), score: seo.overall_score ?? seo.score ?? summary.overall_score, status: (seo.provisional || seo.score_range?.provisional) ? 'provisional' : seo.status || summary.status, note: data.seoVersion }] : []),
     ...(geo && !data.sgeo ? [{ label: tx(lang, '站内 GEO 就绪度', 'On-site GEO readiness'), score: geo.score, status: geo.readiness_status || geo.status, note: geo.provisional ? tx(lang, '暂定评分', 'Provisional score') : geo.scoring_version }] : [])
   ];
   const title = tx(lang, data.sgeo ? '网站 SGEO 诊断报告' : seo && geo ? '历史 SEO+GEO 诊断报告' : seo ? '网站 SEO 诊断报告' : '网站 GEO 诊断报告',
@@ -216,7 +216,16 @@ function renderOverview(task, data, lang) {
           <div><strong>${data.issues.length}</strong><span>${tx(lang, '待整改', 'Issues')}</span></div>
           <div><strong>${data.pending.length}</strong><span>${tx(lang, '待核验事项', 'Unverified checks')}</span></div>
         </div>
-        ${seo?.score_range?.provisional ? `<p class="dr-score-bounds">${tx(lang, '已确认分数至待核验上限', 'Confirmed score to possible maximum')} <b>${n(seo.score_range.min)}–${n(seo.score_range.max)}</b></p>` : ''}
+        ${(() => {
+          const seoCoverage = seo?.evidence_coverage ?? seo?.score_range?.evidence_coverage ?? seo?.coverage_summary?.evidence_coverage;
+          if (!seo || (seoCoverage == null && !seo?.score_range?.provisional)) return '';
+          const parts = [
+            ...(seoCoverage != null ? [`${tx(lang, '证据覆盖率', 'Evidence coverage')} <b>${pct(seoCoverage)}</b>`] : []),
+            ...(seo?.score_range?.min != null && seo?.score_range?.max != null
+              ? [`<span>${tx(lang, '分数区间', 'Score bounds')} <b>${n(seo.score_range.min)}–${n(seo.score_range.max)}</b></span>`] : [])
+          ];
+          return parts.length ? `<p class="dr-score-bounds">${parts.join(' ')}</p>` : '';
+        })()}
         ${geo ? `<p class="dr-score-bounds">${tx(lang, '证据覆盖率', 'Evidence coverage')} <b>${pct(geo.coverage?.evidence_coverage)}</b>
           <span>${tx(lang, '分数区间', 'Score bounds')} ${(geo.score_range || []).map(n).join('–') || '—'}</span>
           <span>${geo.coverage?.blocked_pages ?? 0} ${tx(lang, '个阻断页面', 'blocked pages')}</span></p>` : ''}
@@ -301,16 +310,18 @@ function renderDimensions(data, lang) {
     <div class="report-dim-grid">${data.dimensions.filter(d => d.engine === engine).map(d => {
       const owned = data.checks.filter(check => check.engine === engine && (evidenceEngine(engine) ? check.dimension === d.key : check.category === d.label));
       const score = d.score == null ? null : Math.max(0, Math.min(100, Number(d.score)));
+      const hasPoints = evidenceEngine(engine) || (engine === 'SEO' && (d.applicable_points > 0 || d.measured_points > 0));
       return `<article class="report-dim-card"><div class="report-dim-head"><h5 class="report-dim-name">${e(d.label)}</h5><span class="report-dim-pill">${pct(d.normalized_weight)}</span></div>
-        <div class="report-dim-scoreline"><span class="score">${n(score)}<small>/100</small></span>${evidenceEngine(engine) ? `<span>${tx(lang, '证据', 'Evidence')} ${pct(d.evidence_coverage)}</span>` : chip(d.status, lang)}</div>
+        <div class="report-dim-scoreline"><span class="score">${n(score)}<small>/100</small></span>${hasPoints ? `<span>${tx(lang, '证据', 'Evidence')} ${pct(d.evidence_coverage)}</span>` : chip(d.status, lang)}</div>
         <div class="dimension-meter"><span style="width:${score ?? 0}%"></span></div>
         <p class="report-dim-note">${e(d.summary || (evidenceEngine(engine) ? tx(lang, '已核验项暂算；未知项保留在分数区间中。', 'Estimated from measured checks; unknowns remain in the score bounds.') : ''))}</p>
         ${evidenceEngine(engine) && d.key === 'trust' ? `<p class="report-dim-note">${tx(lang, '可信与时效为推荐提供基础；实际推荐需独立验证。', 'Trust and freshness support recommendation readiness; actual recommendations need separate verification.')}</p>` : ''}
         <details class="dimension-details"><summary>${tx(lang, '查看计分与建议', 'Scoring and recommendations')}</summary><div class="dr-dimension-detail">
-          ${kv(evidenceEngine(engine) ? [
+          ${kv(hasPoints ? [
             [tx(lang, '已获积分 / 已测积分', 'Earned / measured points'), n(d.earned_points) + ' / ' + n(d.measured_points)],
             [tx(lang, '适用积分', 'Applicable points'), n(d.applicable_points)],
-            [tx(lang, '维度分', 'Dimension score'), tx(lang, '已获积分 ÷ 已测积分 × 100', 'Earned ÷ measured × 100')]
+            [tx(lang, '维度分', 'Dimension score'), tx(lang, '已获积分 ÷ 已测积分 × 100', 'Earned ÷ measured × 100')],
+            ...(engine === 'SEO' && d.weighted_value != null ? [[tx(lang, '加权得分', 'Weighted contribution'), n(d.weighted_value)]] : [])
           ] : [[tx(lang, '加权得分', 'Weighted contribution'), n(d.weighted_value)]])}
           ${engine === 'SEO' ? renderSeoRules(data.seo?.rule_scores?.[d.key], lang) : ''}
           ${owned.length ? `<ul class="dr-dim-checks">${owned.map(check => `<li data-check-id="${e(check.id)}"><span>${evidenceEngine(engine) ? `<strong class="dr-diagnostic-name">${e(check.diagnostic_name)}</strong>` : `<code>${e(check.id)}</code>`} ${e(check.label)}${evidenceEngine(engine) ? `<small>${tx(lang, '规则积分', 'Rule points')} ${n(check.max_points)}</small>` : ''}</span>${chip(check.status, lang)}</li>`).join('')}</ul>` : ''}

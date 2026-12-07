@@ -197,11 +197,18 @@ export function buildDiagnosticData(result = {}, lang = 'zh') {
     }
   }
   const dimensions = [
-    ...Object.values(seo?.dimensions || {}).map(dimension => ({
-      ...dimension, engine: 'SEO', label: localizeCategory(dimension.label || dimension.key, lang),
-      normalized_weight: seo?.weighted_scores?.[dimension.key]?.normalized_weight ?? dimension.weight,
-      weighted_value: seo?.weighted_scores?.[dimension.key]?.weighted_value
-    })),
+    ...Object.values(seo?.dimensions || {}).map(dimension => {
+      const weighted = seo?.weighted_scores?.[dimension.key] || {};
+      return {
+        ...dimension, engine: 'SEO', label: localizeCategory(dimension.label || dimension.key, lang),
+        normalized_weight: weighted.normalized_weight ?? dimension.weight,
+        weighted_value: weighted.weighted_value,
+        earned_points: dimension.earned_points ?? weighted.earned_points,
+        measured_points: dimension.measured_points ?? weighted.measured_points,
+        applicable_points: dimension.applicable_points ?? weighted.applicable_points,
+        evidence_coverage: dimension.evidence_coverage ?? weighted.evidence_coverage
+      };
+    }),
     ...Object.entries(geo?.dimensions || {}).map(([key, dimension]) => ({ ...dimension, key: dimension.key || key,
       label: dimensionName(dimension.key || key, dimension.label, lang),
       summary: sgeo && SGEO_SUMMARIES[dimension.key || key] ? tx(lang, ...SGEO_SUMMARIES[dimension.key || key]) : dimension.summary,

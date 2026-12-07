@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from collections import defaultdict
-import math
 import re
 from urllib.parse import urljoin, urlparse
 
@@ -200,44 +199,128 @@ def _put(results, key, url, value=None, *, na=False, **details):
 
 def aggregate(observations, lang):
     cards, weighted = {}, {}
-    total_low = total_high = 0.0
+    dim_stats = []
     for dimension, rules in RULES.items():
         rows = []
-        dimension_low = dimension_high = applicable = 0.0
+        dim_earned = dim_measured = dim_applicable = 0.0
         for rule in rules:
             evidence = observations.get(rule.key, [])
             eligible = [item for item in evidence if not item.get("na")]
             known = [item["value"] for item in eligible if item["value"] is not None]
             na = bool(evidence) and not eligible
             count = max(1, len(eligible))
-            low = rule.points * sum(known) / count
-            high = low if na else low + rule.points * (count - len(known)) / count
-            applicable += 0 if na else rule.points
-            dimension_low += low
-            dimension_high += high
-            status = ("na" if na else "unknown" if not known else "incomplete" if len(known) < count
-                      else "pass" if low == rule.points else "fail" if low == 0 else "partial")
+            if na:
+                rule_applicable = rule_measured = rule_earned = rule_high = 0.0
+            else:
+                rule_applicable = float(rule.points)
+                rule_measured = rule.points * len(known) / count
+                rule_earned = rule.points * sum(known) / count
+                rule_high = rule_earned + (rule_applicable - rule_measured)
+            dim_applicable += rule_applicable
+            dim_measured += rule_measured
+            dim_earned += rule_earned
+            status = (
+                "na" if na
+                else "unknown" if not known
+                else "incomplete" if len(known) < count
+                else "pass" if abs(rule_earned - rule_applicable) <= 1e-9
+                else "fail" if rule_earned <= 1e-9
+                else "partial"
+            )
             # Preserve counterexamples first when a full audit has thousands of URLs.
             examples = sorted(evidence, key=lambda x: (x.get("na", False), x["value"] == 1, x["value"] is None))
-            rows.append(dict(key=rule.key, title=rule.title if lang == "zh" else rule.english, max_points=rule.points,
-                             earned=round(low, 3), possible=round(high, 3), status=status,
-                             measured=len(known), applicable=len(eligible), evidence=examples[:12]))
-        weight = WEIGHT_PERCENT[dimension]
-        # Keep the published dimension weight when a conditional rule is inapplicable.
-        # Treat an entirely unmeasurable dimension as an open interval.
-        low = dimension_low * weight / applicable if applicable else 0
-        high = dimension_high * weight / applicable if applicable else weight
-        weighted[dimension] = dict(raw_score=round(100 * low / weight), raw_weight=weight / 100,
-                                   normalized_weight=weight / 100, weighted_value=round(low, 3),
-                                   applicable_points=applicable, possible_value=round(high, 3))
-        total_low += low
-        total_high += high
+            rows.append(dict(
+                key=rule.key,
+                title=rule.title if lang == "zh" else rule.english,
+                max_points=rule.points,
+                earned=round(rule_earned, 3),
+                measured_points=round(rule_measured, 3),
+                possible=round(rule_high, 3),
+                status=status,
+                measured=len(known),
+                applicable=len(eligible),
+                evidence=examples[:12],
+            ))
+        dim_stats.append(dict(
+            dimension=dimension,
+            weight=WEIGHT_PERCENT[dimension],
+            earned=dim_earned,
+            measured=dim_measured,
+            applicable=dim_applicable,
+        ))
         cards[dimension] = rows
-    provisional = total_high - total_low > 1e-8
+
+    # Align total scoring with GEO / SGEO:
+    # - Dimension score = earned_points / measured_points * 100 (None when unmeasured).
+    # - Overall score = sum(dim_score * weight for measured dims) / sum(measured weights).
+    # - Evidence coverage and score_range [lower, upper] expose any unverified gap.
+    applicable_dims = [item for item in dim_stats if item["applicable"] > 0]
+    total_weight = sum(item["weight"] for item in applicable_dims)
+    measured_dims = [item for item in applicable_dims if item["measured"] > 0]
+    measured_weight = sum(item["weight"] for item in measured_dims)
+
+    if measured_weight > 0:
+        estimated_score = round(
+            sum((item["earned"] / item["measured"]) * item["weight"] for item in measured_dims) / measured_weight * 100,
+            2,
+        )
+    else:
+        estimated_score = None
+
+    if total_weight > 0:
+        coverage = round(
+            sum(item["weight"] * item["measured"] / item["applicable"] for item in applicable_dims) / total_weight,
+            4,
+        )
+        total_low = sum(
+            item["weight"] * item["earned"] / item["applicable"] for item in applicable_dims
+        ) / total_weight * 100
+        total_high = sum(
+            item["weight"] * (item["earned"] + item["applicable"] - item["measured"]) / item["applicable"]
+            for item in applicable_dims
+        ) / total_weight * 100
+    else:
+        coverage = 0.0
+        total_low = 0.0
+        total_high = 100.0
+
+    for item in dim_stats:
+        dim = item["dimension"]
+        weight = item["weight"]
+        dim_applicable = item["applicable"]
+        dim_measured = item["measured"]
+        dim_earned = item["earned"]
+        is_measured = dim_applicable > 0 and dim_measured > 0
+        raw_score = round(100 * dim_earned / dim_measured, 2) if is_measured else None
+        effective_weight = round(weight / measured_weight, 4) if (is_measured and measured_weight > 0) else 0.0
+        weighted_value = (
+            round((dim_earned / dim_measured) * (weight / measured_weight) * 100, 3)
+            if (is_measured and measured_weight > 0)
+            else None
+        )
+        low_contrib = dim_earned * weight / dim_applicable if dim_applicable else 0.0
+        high_contrib = (dim_earned + dim_applicable - dim_measured) * weight / dim_applicable if dim_applicable else float(weight)
+        weighted[dim] = dict(
+            raw_score=raw_score,
+            raw_weight=weight / 100,
+            normalized_weight=weight / 100,
+            effective_weight=effective_weight,
+            weighted_value=weighted_value,
+            earned_points=round(dim_earned, 3),
+            measured_points=round(dim_measured, 3),
+            applicable_points=round(dim_applicable, 3),
+            evidence_coverage=round(dim_measured / dim_applicable, 4) if dim_applicable else 1.0,
+            lower_value=round(low_contrib, 3),
+            possible_value=round(high_contrib, 3),
+        )
+
+    provisional = (total_high - total_low > 1e-8) or (measured_weight == 0)
     bounds = {
-        "min": math.floor(total_low + 1e-8) if provisional else round(total_low),
-        "max": math.ceil(total_high - 1e-8) if provisional else round(total_high),
+        "score": estimated_score,
+        "min": round(total_low, 2),
+        "max": round(total_high, 2),
         "provisional": provisional,
+        "evidence_coverage": coverage,
     }
     return cards, weighted, bounds
 
