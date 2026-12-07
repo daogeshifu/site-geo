@@ -26,8 +26,9 @@ class SeoReportService:
         weighted_rows = []
         for key, value in seo.weighted_scores.items():
             dimension = seo.dimensions.get(key)
+            weight = value.get("normalized_weight", value["raw_weight"])
             weighted_rows.append(
-                f"| {dimension.label if dimension else key} | {int(value['raw_weight'] * 100)}% | {value['raw_score']}/100 | {value['weighted_value']} |"
+                f"| {dimension.label if dimension else key} | {weight * 100:g}% | {value['raw_score']}/100 | {value['weighted_value']} |"
             )
 
         coverage_rows = [
@@ -104,7 +105,7 @@ class SeoReportService:
                 "| Dimension | Weight | Score | Weighted Contribution |",
                 "|---|---:|---:|---:|",
                 *weighted_rows,
-                f"| **Overall** | **100% (normalized)** | **{summary.overall_score}/100** | **{sum(item['weighted_value'] for item in seo.weighted_scores.values())}** |",
+                f"| **Overall** | **100%** | **{summary.overall_score}/100** | **{sum(item['weighted_value'] for item in seo.weighted_scores.values()):.2f}** |",
                 "",
                 "## Coverage Checklist",
                 "",

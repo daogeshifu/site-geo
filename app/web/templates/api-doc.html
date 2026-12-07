@@ -95,7 +95,7 @@
         <p>新增 <code>site_geo_only_audit</code>：网站 GEO 审计，执行 discovery → geo → observation → summary。保留 <code>site_geo_audit</code> 标识，升级为网站 SGEO 诊断，执行 discovery → sgeo → observation → summary，以一套六维规则计算统一分数。</p>
         <div class="table-wrap"><table><thead><tr><th>任务类型</th><th>评分口径</th><th>结果位置</th></tr></thead><tbody>
 <tr><td><code>site_geo_only_audit</code> 网站 GEO 审计</td><td>站内六维就绪度，onsite-geo-v3（27项检查）；不含外链、OG/Twitter卡片、一般安全响应头或平台推测分</td><td><code>result.geo.score</code> / <code>summary.geo_score</code></td></tr>
-<tr><td><code>site_seo_audit</code> 网站 SEO 审计</td><td>SEO既有六维、权重按95归一；外链为品牌权威支持信号，OG/Twitter属于技术支持检查</td><td><code>result.seo.overall_score</code> / <code>summary.overall_score</code></td></tr>
+<tr><td><code>site_seo_audit</code> 网站 SEO 审计</td><td>六个维度的权重合计 100%。外链为品牌权威支持信号，OG/Twitter属于技术支持检查</td><td><code>result.seo.overall_score</code> / <code>summary.overall_score</code></td></tr>
 <tr><td><code>site_geo_audit</code> 网站 SGEO 诊断</td><td>六维、29项唯一检查，onsite-sgeo-v2；融合搜索与生成式检索的共用能力</td><td><code>result.sgeo.score</code> / <code>summary.sgeo_score</code></td></tr>
 <tr><td><code>site_content_audit</code> 网站内容审计</td><td>单篇内容评分，独立于上述站点评分</td><td><code>result.content</code> / <code>result.summary</code></td></tr>
 </tbody></table></div>
@@ -277,47 +277,41 @@
       </section>
 
       <section class="doc-section scoring-section" id="seo-scoring" data-doc-section aria-labelledby="seo-scoring-title">
-        <div class="section-heading"><h2 id="seo-scoring-title">SEO 评分规则</h2><span class="section-note">seo-audit-v1</span></div>
-        <p>评估搜索健康度。六个维度使用原始权重22、23、20、10、10、10，合计95；下方百分比为归一化后的实际占比。</p>
-        <div class="scoring-formula"><strong>SEO总分</strong><p>Σ（维度分 × 原始权重）÷ 95</p><span>维度分均为0–100；百分比显示值经四舍五入，计算使用原始权重。</span></div>
-        <div class="scoring-grid" aria-label="SEO六维评分细项"><article class="scoring-card" data-seo-dimension="technical" data-raw-weight="22" aria-labelledby="seo-technical-title">
-  <header class="scoring-card-header"><h3 id="seo-technical-title">技术 SEO</h3><span class="scoring-weight">23.16%</span></header>
-  <p class="scoring-basis">原始权重 22 / 95</p>
+        <div class="section-heading"><h2 id="seo-scoring-title">SEO 评分规则</h2><span class="section-note">seo-audit-v2</span></div>
+        <p>SEO 健康度满分 100 分。下方六项权重合计 100%。</p>
+        <div class="scoring-formula"><strong>SEO 总分</strong><p>六项「维度得分 × 权重」相加</p><span>每个维度按 100 分评分。例如，内容质量得 80 分，按 25% 计入总分，即贡献 20 分。</span></div>
+        <div class="scoring-grid" aria-label="SEO六维评分细项"><article class="scoring-card" data-seo-dimension="technical" data-weight="25" aria-labelledby="seo-technical-title">
+  <header class="scoring-card-header"><h3 id="seo-technical-title">技术 SEO</h3><span class="scoring-weight">25%</span></header>
   <ul class="scoring-rules"><li class="scoring-rule"><span class="scoring-rule-label">HTTPS / SSR信号</span><strong class="scoring-rule-value">8 / 10分</strong></li><li class="scoring-rule"><span class="scoring-rule-label">描述 / Canonical / 语言</span><strong class="scoring-rule-value">5 / 5 / 4分</strong></li><li class="scoring-rule"><span class="scoring-rule-label">唯一H1 / Sitemap / 地图声明</span><strong class="scoring-rule-value">4 / 8 / 4分</strong></li><li class="scoring-rule"><span class="scoring-rule-label">OG / Twitter / hreflang</span><strong class="scoring-rule-value">5 / 3 / 4分</strong></li><li class="scoring-rule"><span class="scoring-rule-label">安全响应头</span><strong class="scoring-rule-value">16分</strong></li><li class="scoring-rule"><span class="scoring-rule-label">响应速度 / 渲染阻塞</span><strong class="scoring-rule-value">8 / 8分</strong></li><li class="scoring-rule"><span class="scoring-rule-label">图片加载与尺寸</span><strong class="scoring-rule-value">4分</strong></li><li class="scoring-rule"><span class="scoring-rule-label">ETag或Last-Modified</span><strong class="scoring-rule-value">4分</strong></li></ul>
   <p class="scoring-card-formula">技术分 = 各项得分之和，上限100分。</p>
   <p class="scoring-card-note">SSR为HTML体积与词数的近似判断；安全头、社交卡片和响应头属于这套SEO支持规则，不进入新版GEO总分。</p>
 </article>
-<article class="scoring-card" data-seo-dimension="content_quality" data-raw-weight="23" aria-labelledby="seo-content-title">
-  <header class="scoring-card-header"><h3 id="seo-content-title">内容质量</h3><span class="scoring-weight">24.21%</span></header>
-  <p class="scoring-basis">原始权重 23 / 95</p>
+<article class="scoring-card" data-seo-dimension="content_quality" data-weight="25" aria-labelledby="seo-content-title">
+  <header class="scoring-card-header"><h3 id="seo-content-title">内容质量</h3><span class="scoring-weight">25%</span></header>
   <ul class="scoring-rules"><li class="scoring-rule"><span class="scoring-rule-label">内容总分</span><strong class="scoring-rule-value">占20%</strong><p class="scoring-rule-note">服务页深度15、文章深度20；FAQ8、作者10、日期7、量化12；来源区6、内联引用4、摘要4；标题12、密度10、分块8、链接6、答案前置8。</p></li><li class="scoring-rule"><span class="scoring-rule-label">经验</span><strong class="scoring-rule-value">占20%</strong><p class="scoring-rule-note">案例30、量化结果20、服务页深度20、关于页30。</p></li><li class="scoring-rule"><span class="scoring-rule-label">专业度</span><strong class="scoring-rule-value">占20%</strong><p class="scoring-rule-note">服务页深度35、文章深度25、答案前置20、标题质量10、信息密度10。</p></li><li class="scoring-rule"><span class="scoring-rule-label">权威性</span><strong class="scoring-rule-value">占20%</strong><p class="scoring-rule-note">关于页25、作者20、奖项20、认证15、sameAs20、参考来源10。</p></li><li class="scoring-rule"><span class="scoring-rule-label">可信度</span><strong class="scoring-rule-value">占20%</strong><p class="scoring-rule-note">联系页25；电话、邮箱、地址、日期、作者各15；内联引用10、更新记录5。</p></li></ul>
   <p class="scoring-card-formula">内容质量分 = 上述五个子分的均值。</p>
   <p class="scoring-card-note">子分各自限制在0–100分。服务页按200/400词、文章按400/800词分档；部分经验/专业规则另有词数阈值。这是现有SEO规则，GEO不采用统一字数要求。</p>
 </article>
-<article class="scoring-card" data-seo-dimension="on_page" data-raw-weight="20" aria-labelledby="seo-on-page-title">
-  <header class="scoring-card-header"><h3 id="seo-on-page-title">页面 SEO</h3><span class="scoring-weight">21.05%</span></header>
-  <p class="scoring-basis">原始权重 20 / 95</p>
+<article class="scoring-card" data-seo-dimension="on_page" data-weight="20" aria-labelledby="seo-on-page-title">
+  <header class="scoring-card-header"><h3 id="seo-on-page-title">页面 SEO</h3><span class="scoring-weight">20%</span></header>
   <ul class="scoring-rules"><li class="scoring-rule"><span class="scoring-rule-label">采样页标题齐全</span><strong class="scoring-rule-value">25分</strong><p class="scoring-rule-note">所有采样页均有Title。</p></li><li class="scoring-rule"><span class="scoring-rule-label">采样页描述齐全</span><strong class="scoring-rule-value">20分</strong><p class="scoring-rule-note">所有采样页均有Meta Description。</p></li><li class="scoring-rule"><span class="scoring-rule-label">每页仅一个H1</span><strong class="scoring-rule-value">20分</strong></li><li class="scoring-rule"><span class="scoring-rule-label">图片Alt覆盖达标</span><strong class="scoring-rule-value">15分</strong><p class="scoring-rule-note">各采样页覆盖率均不低于80%。</p></li><li class="scoring-rule"><span class="scoring-rule-label">链接语义达标</span><strong class="scoring-rule-value">20分</strong><p class="scoring-rule-note">关键页画像的链接语义均值达到55。</p></li></ul>
   <p class="scoring-card-formula">页面SEO分 = 五项得分之和。</p>
   <p class="scoring-card-note">标题长度、描述长度等仍出现在覆盖清单中；清单通过率不直接等于本维度分数。</p>
 </article>
-<article class="scoring-card" data-seo-dimension="schema" data-raw-weight="10" aria-labelledby="seo-schema-title">
-  <header class="scoring-card-header"><h3 id="seo-schema-title">结构化数据</h3><span class="scoring-weight">10.53%</span></header>
-  <p class="scoring-basis">原始权重 10 / 95</p>
+<article class="scoring-card" data-seo-dimension="schema" data-weight="10" aria-labelledby="seo-schema-title">
+  <header class="scoring-card-header"><h3 id="seo-schema-title">结构化数据</h3><span class="scoring-weight">10%</span></header>
   <ul class="scoring-rules"><li class="scoring-rule"><span class="scoring-rule-label">JSON-LD / Organization / WebSite</span><strong class="scoring-rule-value">8 / 12 / 6分</strong></li><li class="scoring-rule"><span class="scoring-rule-label">Service / Article / Product</span><strong class="scoring-rule-value">各9分</strong></li><li class="scoring-rule"><span class="scoring-rule-label">FAQPage / DefinedTerm</span><strong class="scoring-rule-value">7 / 5分</strong></li><li class="scoring-rule"><span class="scoring-rule-label">sameAs</span><strong class="scoring-rule-value">8分</strong><p class="scoring-rule-note">至少存在一个引用。</p></li><li class="scoring-rule"><span class="scoring-rule-label">稳定ID / 实体关系</span><strong class="scoring-rule-value">各4分</strong><p class="scoring-rule-note">至少2个实体ID；至少3条关系。</p></li><li class="scoring-rule"><span class="scoring-rule-label">BreadcrumbList</span><strong class="scoring-rule-value">4分</strong></li><li class="scoring-rule"><span class="scoring-rule-label">发布日期 / 更新日期</span><strong class="scoring-rule-value">各4分</strong></li><li class="scoring-rule"><span class="scoring-rule-label">标记与正文一致性</span><strong class="scoring-rule-value">最高7分</strong><p class="scoring-rule-note">一致性分≥60得7分，≥30得3分，其余0分。</p></li></ul>
   <p class="scoring-card-formula">结构化数据分 = 各项得分之和。</p>
   <p class="scoring-card-note">SEO沿用类型覆盖累加规则；新版GEO按当前页面类型检查适用性，两套规则分别计算。</p>
 </article>
-<article class="scoring-card" data-seo-dimension="performance" data-raw-weight="10" aria-labelledby="seo-performance-title">
-  <header class="scoring-card-header"><h3 id="seo-performance-title">性能体验</h3><span class="scoring-weight">10.53%</span></header>
-  <p class="scoring-basis">原始权重 10 / 95</p>
+<article class="scoring-card" data-seo-dimension="performance" data-weight="10" aria-labelledby="seo-performance-title">
+  <header class="scoring-card-header"><h3 id="seo-performance-title">性能体验</h3><span class="scoring-weight">10%</span></header>
   <ul class="scoring-rules"><li class="scoring-rule"><span class="scoring-rule-label">响应时间档位分</span><strong class="scoring-rule-value">占45%</strong><p class="scoring-rule-note">≤300ms得100；≤800ms得78；≤1500ms得58；其余35。</p></li><li class="scoring-rule"><span class="scoring-rule-label">渲染阻塞风险分</span><strong class="scoring-rule-value">占25%</strong></li><li class="scoring-rule"><span class="scoring-rule-label">图片懒加载比例</span><strong class="scoring-rule-value">占15%</strong><p class="scoring-rule-note">比例先换算为0–100分。</p></li><li class="scoring-rule"><span class="scoring-rule-label">采样页HTML体量</span><strong class="scoring-rule-value">占15%</strong><p class="scoring-rule-note">无页面超过250,000字符得100分，否则55分。</p></li></ul>
   <p class="scoring-card-formula">性能分 = 响应分×45% + 阻塞分×25% + 懒加载分×15% + 体量分×15%。</p>
   <p class="scoring-card-note">这是响应、资源与体量的启发式评分，未接入真实CrUX或PageSpeed现场测量。</p>
 </article>
-<article class="scoring-card" data-seo-dimension="ai_search" data-raw-weight="10" aria-labelledby="seo-ai-search-title">
-  <header class="scoring-card-header"><h3 id="seo-ai-search-title">AI 搜索支持</h3><span class="scoring-weight">10.53%</span></header>
-  <p class="scoring-basis">原始权重 10 / 95</p>
+<article class="scoring-card" data-seo-dimension="ai_search" data-weight="10" aria-labelledby="seo-ai-search-title">
+  <header class="scoring-card-header"><h3 id="seo-ai-search-title">AI 搜索支持</h3><span class="scoring-weight">10%</span></header>
   <ul class="scoring-rules"><li class="scoring-rule"><span class="scoring-rule-label">历史可见性支持分</span><strong class="scoring-rule-value">占55%</strong><p class="scoring-rule-note">爬虫放行32%、可引用结构40%、llms.txt质量12%、基础实体16%。</p></li><li class="scoring-rule"><span class="scoring-rule-label">品牌权威支持分</span><strong class="scoring-rule-value">占15%</strong><p class="scoring-rule-note">外链质量、站内品牌覆盖、实体一致性、企业信息各占25%；外链不可用时按有效项归一。</p></li><li class="scoring-rule"><span class="scoring-rule-label">结构化数据分</span><strong class="scoring-rule-value">占10%</strong></li><li class="scoring-rule"><span class="scoring-rule-label">答案前置信号</span><strong class="scoring-rule-value">占10%</strong><p class="scoring-rule-note">任一关键页满足得100分，否则45分。</p></li><li class="scoring-rule"><span class="scoring-rule-label">参考来源区信号</span><strong class="scoring-rule-value">占10%</strong><p class="scoring-rule-note">任一关键页满足得100分，否则40分。</p></li></ul>
   <p class="scoring-card-formula">AI搜索支持分 = 五项支持分按上述比例加权。</p>
   <p class="scoring-card-note">该维度复用现有SEO支持模型，不是新版站内GEO分，也不代表真实AI引用表现。</p>
@@ -488,7 +482,7 @@
 <li>外链质量属于SEO/外部权威支持数据：现有SEO通过品牌权威支持分间接使用外链；OG/Twitter卡片在SEO技术支持分中使用，不是新版GEO一级维度，也不进入GEO总分。安全响应头保留技术检查，实际阻断访问的问题计入GEO可达性。</li>
 <li>Content-Signal / LLM-Policy 解析后展示在证据与辅助面板中（仅在显式误设 <code>search=no</code> 或 <code>ai-input=no</code> 时告警/扣分）；训练授权、外链、社交卡片、一般安全头、平台推测分均不进入GEO总分。Schema按页面类型检查适用性、实体关联与可见内容一致，不累计非标准类型。</li>
 <li>实际收录、真实AI引用、品牌提及、流量与转化作为Observation独立展示；不因缺少这些站外观测扣站内GEO分。</li>
-<li>SEO保留seo-audit-v1权重和评分含义；GEO升级至onsite-geo-v3；SGEO同步升级至onsite-sgeo-v2。不同版本不应直接横比。</li>
+<li>SEO 使用 seo-audit-v2 整数权重。历史 SEO 报告使用生成时的评分版本。GEO 使用 onsite-geo-v3，SGEO 使用 onsite-sgeo-v2。比较历次得分时请使用相同版本。</li>
 <li>结果缓存按任务类型、评分版本、页面数量、语言、审计模式及GEO渲染开关隔离；force_refresh=true绕过结果和站点快照缓存。渲染需ALLOW_PLAYWRIGHT=true及Chromium；启用后会增加浏览器测量耗时。</li>
 <li>premium在SEO/内容审计中沿用AI增强；GEO与SGEO分值始终规则驱动，llm_enhanced=false，不以模型推断填补未知事实。</li>
 <li>历史/audit/full及五模块仍输出geo-audit-v3，兼容旧接入；旧版引用概率与AI认知百分比属于规则推算，不是观测数据，新任务不输出。</li></ul>

@@ -8,6 +8,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from app.core.config import settings
+from app.models.audit import SEO_SCORING_VERSION
 from app.models.requests import LLMConfig
 from app.models.geo import GEO_SCORING_VERSION
 from app.models.sgeo import SGEO_SCORING_VERSION
@@ -62,10 +63,11 @@ class CacheService:
         )
         normalized_pages = max_pages if full_audit else min(max_pages, 8) if task_type != "site_content_audit" else 5
         # Also invalidate reports whose navigation cleanup deleted core content.
-        task_schema_version = (
-            f"{SGEO_SCORING_VERSION + '-source-' if task_type == 'site_geo_audit' else ''}{GEO_SCORING_VERSION}-extraction-v2-render-{int(settings.allow_playwright)}"
-            if task_type in {"site_geo_only_audit", "site_geo_audit"} else "v1"
-        )
+        task_schema_version = "v1"
+        if task_type == "site_seo_audit":
+            task_schema_version = SEO_SCORING_VERSION
+        elif task_type in {"site_geo_only_audit", "site_geo_audit"}:
+            task_schema_version = f"{SGEO_SCORING_VERSION + '-source-' if task_type == 'site_geo_audit' else ''}{GEO_SCORING_VERSION}-extraction-v2-render-{int(settings.allow_playwright)}"
         raw_key = (
             f"{task_type}|schema={task_schema_version}|{scope_key}|{mode}|{provider}|{model}"
             f"|full={int(full_audit)}|pages={normalized_pages}|lang={feedback_lang}|target_locale={target_locale or 'auto'}"

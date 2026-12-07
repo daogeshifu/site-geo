@@ -194,7 +194,7 @@ function renderOverview(task, data, lang) {
   const summary = seo && !geo ? result.summary || {} : result.seo_summary || {};
   const scores = [
     ...(data.sgeo ? [{ label: tx(lang, 'SGEO 搜索就绪度', 'SGEO search readiness'), score: data.sgeo.score, status: data.sgeo.readiness_status || data.sgeo.status, note: data.sgeo.provisional ? tx(lang, '暂定评分', 'Provisional score') : data.sgeo.scoring_version }] : []),
-    ...(seo ? [{ label: tx(lang, 'SEO 健康分', 'SEO health score'), score: seo.overall_score ?? seo.score ?? summary.overall_score, status: seo.status || summary.status, note: 'seo-audit-v1' }] : []),
+    ...(seo ? [{ label: tx(lang, 'SEO 健康分', 'SEO health score'), score: seo.overall_score ?? seo.score ?? summary.overall_score, status: seo.status || summary.status, note: data.seoVersion }] : []),
     ...(geo && !data.sgeo ? [{ label: tx(lang, '站内 GEO 就绪度', 'On-site GEO readiness'), score: geo.score, status: geo.readiness_status || geo.status, note: geo.provisional ? tx(lang, '暂定评分', 'Provisional score') : geo.scoring_version }] : [])
   ];
   const title = tx(lang, data.sgeo ? '网站 SGEO 诊断报告' : seo && geo ? '历史 SEO+GEO 诊断报告' : seo ? '网站 SEO 诊断报告' : '网站 GEO 诊断报告',
@@ -274,7 +274,7 @@ function renderCoverage(data, lang) {
 function renderDimensions(data, lang) {
   const evidenceEngine = engine => engine !== 'SEO';
   return `<section class="report-section dimensions-section" id="diagnosis-dimensions">${heading(tx(lang, '维度评估', 'Scored dimensions'), data.sgeo ? tx(lang, '六个维度合计 100%；每项检查只归属一个维度，展开查看计分与改进建议。', 'Six dimensions weighted to 100%. Each check belongs to one dimension. Expand for scoring and recommendations.') : tx(lang, '展开查看权重、计分依据与建议。', 'Expand for weights, scoring evidence, and recommendations.'), data.dimensions.length)}
-    <div class="dr-dimension-groups">${['SGEO', 'SEO', 'GEO'].filter(engine => data.dimensions.some(d => d.engine === engine)).map(engine => `<div>${data.sgeo ? '' : `<div class="dr-group-heading"><h4>${engine === 'SEO' ? tx(lang, 'SEO 搜索健康', 'SEO search health') : tx(lang, 'GEO 站内就绪度', 'GEO on-site readiness')}</h4><span>${engine === 'GEO' ? e(data.geo.scoring_version || tx(lang, '版本未记录', 'Version not recorded')) : 'seo-audit-v1'}</span></div>`}
+    <div class="dr-dimension-groups">${['SGEO', 'SEO', 'GEO'].filter(engine => data.dimensions.some(d => d.engine === engine)).map(engine => `<div>${data.sgeo ? '' : `<div class="dr-group-heading"><h4>${engine === 'SEO' ? tx(lang, 'SEO 搜索健康', 'SEO search health') : tx(lang, 'GEO 站内就绪度', 'GEO on-site readiness')}</h4><span>${engine === 'GEO' ? e(data.geo.scoring_version || tx(lang, '版本未记录', 'Version not recorded')) : e(data.seoVersion)}</span></div>`}
     <div class="report-dim-grid">${data.dimensions.filter(d => d.engine === engine).map(d => {
       const owned = data.checks.filter(check => check.engine === engine && (evidenceEngine(engine) ? check.dimension === d.key : check.category === d.label));
       const score = d.score == null ? null : Math.max(0, Math.min(100, Number(d.score)));
@@ -288,7 +288,7 @@ function renderDimensions(data, lang) {
             [tx(lang, '已获积分 / 已测积分', 'Earned / measured points'), n(d.earned_points) + ' / ' + n(d.measured_points)],
             [tx(lang, '适用积分', 'Applicable points'), n(d.applicable_points)],
             [tx(lang, '维度分', 'Dimension score'), tx(lang, '已获积分 ÷ 已测积分 × 100', 'Earned ÷ measured × 100')]
-          ] : [[tx(lang, '归一权重', 'Normalized weight'), pct(d.normalized_weight)], [tx(lang, '加权得分', 'Weighted contribution'), n(d.weighted_value)]])}
+          ] : [[tx(lang, '加权得分', 'Weighted contribution'), n(d.weighted_value)]])}
           ${owned.length ? `<ul class="dr-dim-checks">${owned.map(check => `<li data-check-id="${e(check.id)}"><span>${evidenceEngine(engine) ? `<strong class="dr-diagnostic-name">${e(check.diagnostic_name)}</strong>` : `<code>${e(check.id)}</code>`} ${e(check.label)}${evidenceEngine(engine) ? `<small>${tx(lang, '规则积分', 'Rule points')} ${n(check.max_points)}</small>` : ''}</span>${chip(check.status, lang)}</li>`).join('')}</ul>` : ''}
           ${cleanList(d.issues).map(issue => `<p>${e(issue)}</p>`).join('')}
           ${cleanList(d.recommendations).map(rec => `<p class="dr-rec">${e(rec)}</p>`).join('')}

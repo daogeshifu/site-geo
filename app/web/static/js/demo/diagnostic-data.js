@@ -164,6 +164,7 @@ export function buildDiagnosticData(result = {}, lang = 'zh') {
   const sgeo = result.sgeo;
   const seo = sgeo ? null : result.seo;
   const geo = sgeo || result.geo;
+  const seoVersion = seo?.scoring_version || (geo ? result.seo_summary : result.summary)?.scoring_version || 'seo-audit-v1';
   const engine = sgeo ? 'SGEO' : 'GEO';
   const dimensionName = sgeo ? sgeoDimensionName : geoDimensionName;
   const seoChecks = (seo?.coverage_checks || []).map(check => ({
@@ -199,7 +200,7 @@ export function buildDiagnosticData(result = {}, lang = 'zh') {
   for (const page of seo?.sampled_pages || []) pages.set(page.url, { ...pages.get(page.url), url: page.url, seo: page });
   const counts = Object.fromEntries(['pass', 'fail', 'partial', 'unknown', 'na'].map(state =>
     [state, checks.filter(check => check.status === state).length]));
-  return { seo, geo, sgeo, checks, issues, pending, dimensions, pages: [...pages.values()], counts };
+  return { seo, seoVersion, geo, sgeo, checks, issues, pending, dimensions, pages: [...pages.values()], counts };
 }
 
 export function platformPolicies(geo) {

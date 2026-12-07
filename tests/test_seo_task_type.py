@@ -1,5 +1,30 @@
-from app.services.orchestration.tasks import TaskService
+from bs4 import BeautifulSoup
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app.models.audit import SEO_SCORING_VERSION
 from app.services.audit.seo import SeoAuditService
+from app.services.orchestration.tasks import TaskService
+
+
+def test_seo_awards_the_percentage_shown_on_each_rule_card() -> None:
+    service = SeoAuditService()
+    docs = BeautifulSoup(TestClient(app).get("/api-doc").text, "html.parser")
+    section = docs.select_one("#seo-scoring")
+    assert section.select_one(".section-note").get_text(strip=True) == SEO_SCORING_VERSION
+    weights = {
+        card["data-seo-dimension"]: int(card.select_one(".scoring-weight").get_text().rstrip("%"))
+        for card in section.select("[data-seo-dimension]")
+    }
+    assert weights == service.WEIGHT_PERCENT
+    assert sum(weights.values()) == 100
+    for key, weight in weights.items():
+        score, rows = service._weighted_score({key: 100})
+        assert score == weight
+        assert rows[key]["raw_weight"] == rows[key]["normalized_weight"] == weight / 100
+        assert rows[key]["weighted_value"] == weight
+    assert service._weighted_score({"content_quality": 80})[0] == 20
+    assert service._weighted_score(dict.fromkeys(weights, 100))[0] == 100
 
 
 def test_task_service_exposes_seo_step_order() -> None:

@@ -12,6 +12,7 @@ from bs4 import BeautifulSoup
 
 from app.core.config import settings
 from app.models.audit import (
+    SEO_SCORING_VERSION,
     ActionPlanItem,
     SeoAuditResult,
     SeoCheckResult,
@@ -37,13 +38,13 @@ from app.utils.url_utils import normalize_url
 class SeoAuditService(AuditBaseService):
     """Google SEO audit service built on top of the shared discovery snapshot."""
 
-    RAW_WEIGHTS = {
-        "technical": 0.22,
-        "content_quality": 0.23,
-        "on_page": 0.20,
-        "schema": 0.10,
-        "performance": 0.10,
-        "ai_search": 0.10,
+    WEIGHT_PERCENT = {
+        "technical": 25,
+        "content_quality": 25,
+        "on_page": 20,
+        "schema": 10,
+        "performance": 10,
+        "ai_search": 10,
     }
 
     def __init__(self, discovery_service=None) -> None:
@@ -57,25 +58,20 @@ class SeoAuditService(AuditBaseService):
     def _t(self, feedback_lang: str, zh_text: str, en_text: str) -> str:
         return zh_text if feedback_lang == "zh" else en_text
 
-    def _weight_total(self) -> float:
-        return sum(self.RAW_WEIGHTS.values()) or 1.0
-
     def _weighted_score(self, scores: dict[str, int]) -> tuple[int, dict[str, Any]]:
-        total_weight = self._weight_total()
         weighted_scores: dict[str, Any] = {}
-        total = 0.0
-        for key, raw_weight in self.RAW_WEIGHTS.items():
+        total = 0
+        for key, percent in self.WEIGHT_PERCENT.items():
             raw_score = self.scoring.clamp_score(scores.get(key, 0))
-            normalized_weight = raw_weight / total_weight
-            weighted_value = round(raw_score * normalized_weight, 2)
-            total += weighted_value
+            points = raw_score * percent
+            total += points
             weighted_scores[key] = {
                 "raw_score": raw_score,
-                "raw_weight": raw_weight,
-                "normalized_weight": round(normalized_weight, 4),
-                "weighted_value": weighted_value,
+                "raw_weight": percent / 100,
+                "normalized_weight": percent / 100,
+                "weighted_value": points / 100,
             }
-        return self.scoring.clamp_score(total), weighted_scores
+        return self.scoring.clamp_score(total / 100), weighted_scores
 
     def _sample_urls(self, discovery, max_pages: int) -> list[tuple[str, str]]:
         seen: set[str] = set()
@@ -735,7 +731,7 @@ class SeoAuditService(AuditBaseService):
             cards[key] = SeoDimensionResult(
                 key=key,
                 label=payload["label"],
-                weight=self.RAW_WEIGHTS[key],
+                weight=self.WEIGHT_PERCENT[key] / 100,
                 score=score,
                 status=self.scoring.status_from_score(score),
                 summary=payload["summary"],
@@ -979,6 +975,7 @@ class SeoAuditService(AuditBaseService):
         ]
 
         result = SeoAuditResult(
+            scoring_version=SEO_SCORING_VERSION,
             score=overall_score,
             overall_score=overall_score,
             status=self.scoring.status_from_score(overall_score),
@@ -1060,6 +1057,7 @@ class SeoAuditService(AuditBaseService):
             ),
         )
         return SeoSummaryResult(
+            scoring_version=audit_result.scoring_version,
             overall_score=audit_result.overall_score,
             status=audit_result.status,
             audit_mode=audit_result.audit_mode,

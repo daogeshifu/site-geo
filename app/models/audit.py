@@ -6,6 +6,9 @@ from pydantic import BaseModel, Field
 from app.models.page_fetch import PageFetchMetadata
 
 
+SEO_SCORING_VERSION = "seo-audit-v2"
+
+
 class BaseAuditResult(BaseModel):
     """所有审计模块结果的基类，定义通用字段"""
 
@@ -391,6 +394,8 @@ class SeoSamplePageResult(PageFetchMetadata):
 class SeoAuditResult(BaseAuditResult):
     """Full-site Google SEO audit result."""
 
+    # Results saved before v2 carried no version on the audit itself.
+    scoring_version: str = "seo-audit-v1"
     overall_score: int
     dimensions: dict[str, SeoDimensionResult] = Field(default_factory=dict)
     weighted_scores: dict[str, Any] = Field(default_factory=dict)

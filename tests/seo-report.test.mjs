@@ -52,3 +52,14 @@ test('empty report renders a five-column empty state in both languages', () => {
   assert.match(render(), /colspan="5"/);
   assert.match(render({}, 'en'), /No diagnostic issues found/);
 });
+
+test('SEO reports show the stored scoring version and its dimension weight', () => {
+  const dimensions = { technical: { key: 'technical', label: 'Technical SEO', score: 80, weight: 0.25 } };
+  const current = render({ scoring_version: 'seo-audit-v2', dimensions });
+  assert.match(current, /seo-audit-v2/);
+  assert.doesNotMatch(current, /seo-audit-v1/);
+  assert.match(current, /report-dim-pill">25%/);
+  const historical = render({ dimensions, weighted_scores: { technical: { normalized_weight: 0.2316 } } });
+  assert.match(historical, /seo-audit-v1/);
+  assert.match(historical, /report-dim-pill">23.2%/);
+});
