@@ -215,6 +215,23 @@ td code { padding: 1px 4px; border-radius: 3px; color: #395476; background: #f1f
 .scoring-formula > strong { color: var(--ink); font-size: 13px; font-weight: 600; }
 .scoring-formula > p { margin: 0; color: var(--ink); font-size: 14px; font-weight: 550; overflow-wrap: anywhere; }
 .scoring-formula > span { grid-column: 2; color: var(--slate); font-size: 12px; line-height: 1.8; }
+#seo-scoring .scoring-grid { align-items: start; }
+#seo-scoring .scoring-card-header { align-items: baseline; flex-wrap: wrap; }
+.seo-weight { display: inline-flex; align-items: baseline; gap: 5px; margin-left: auto; white-space: nowrap; }
+.seo-weight > span { color: var(--slate); font-size: 11px; }
+.seo-score-table { margin: 14px 0 0; }
+.seo-score-table th, .seo-score-table td { padding: 8px; }
+.seo-score-table th:first-child { overflow-wrap: anywhere; }
+.seo-score-table tr > :last-child { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.seo-score-table tbody th { font-weight: 400; }
+.seo-score-table tbody td { color: var(--ink); }
+.seo-score-table tfoot { border-top: 1px solid var(--line); }
+.seo-score-table tfoot > tr > * { color: var(--ink); font-weight: 650; }
+.seo-rule-details { border: 0; }
+.seo-rule-details summary { padding: 12px 0 0; color: var(--blue); }
+.seo-rule-details p, .seo-rule-details dl { margin: 12px 0 0; font-size: 12px; }
+.seo-rule-details dt { margin-top: 10px; color: var(--ink); font-weight: 600; }
+.seo-rule-details dd { margin: 2px 0 0; color: var(--slate); overflow-wrap: anywhere; }
 .scoring-copy-list { margin: 16px 0 0; padding-left: 17px; color: var(--slate); font-size: 12px; line-height: 1.85; }
 .scoring-copy-list li + li { margin-top: 9px; }
 .scoring-fields { margin: 20px 0 0; padding-top: 14px; border-top: 1px solid var(--line); font-size: 12px; line-height: 1.8; }

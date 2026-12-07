@@ -18,6 +18,12 @@ def test_seo_awards_the_percentage_shown_on_each_rule_card() -> None:
     }
     assert weights == service.WEIGHT_PERCENT
     assert sum(weights.values()) == 100
+    for table in section.select("article table"):
+        assert table.select_one("thead th:last-child").get_text(strip=True) == "维度内满分"
+        maxima = [int(cell.get_text(strip=True).removesuffix(" 分")) for cell in table.select("tbody td")]
+        assert sum(maxima) == 100
+        assert table.select_one("tfoot td").get_text(strip=True) == "100 分"
+    assert len(section.select("article table")) == len(weights)
     for key, weight in weights.items():
         score, rows = service._weighted_score({key: 100})
         assert score == weight
