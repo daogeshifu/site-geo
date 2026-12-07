@@ -14,6 +14,8 @@ from app.models.responses import success_response
 from app.models.task import TaskAuditRequest
 from app.services.crawlers.catalog import BY_ID, GROUPS, PLATFORMS, REVIEWED_ON
 from app.services.reporting.site_pages import task_site_pages
+from app.models.audit import SEO_SCORING_VERSION
+from app.services.audit.seo_rules import ADVISORIES, DIMENSION_NAMES, RULE_COUNT, RULES, WEIGHT_PERCENT
 from app.services.reporting.seo_excel import build_seo_excel_export
 from app.services.infra.page_sources import read_page_source
 
@@ -50,9 +52,12 @@ async def crawler_demo_page(request: Request, platform_id: str | None = None) ->
 
 
 @router.get("/api-doc", response_class=HTMLResponse)
-async def api_doc_page() -> HTMLResponse:
+async def api_doc_page(request: Request) -> HTMLResponse:
     """返回独立的 API 接入文档，Swagger 交互测试位于 /docs。"""
-    return HTMLResponse(API_DOC_TEMPLATE_PATH.read_text(encoding="utf-8"))
+    return templates.TemplateResponse(request=request, name=API_DOC_TEMPLATE_PATH.name, context={
+        "seo_version": SEO_SCORING_VERSION, "seo_rules": RULES, "seo_names": DIMENSION_NAMES,
+        "seo_weights": WEIGHT_PERCENT, "seo_rule_count": RULE_COUNT, "seo_advisories": ADVISORIES,
+    })
 
 
 @router.get("/api/v1/demo/token-status", include_in_schema=False)

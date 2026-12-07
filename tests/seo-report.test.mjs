@@ -63,3 +63,18 @@ test('SEO reports show the stored scoring version and its dimension weight', () 
   assert.match(historical, /seo-audit-v1/);
   assert.match(historical, /report-dim-pill">23.2%/);
 });
+
+test('v3 reports show the score interval, base rule points and unscored advisory evidence', () => {
+  const seo = {scoring_version: 'seo-audit-v3', overall_score: 70,
+    score_range: {min: 70, max: 76, provisional: true},
+    dimensions: {technical: {key: 'technical', label: 'Technical SEO', score: 80, weight: .25}},
+    rule_scores: {technical: [{key: 'render', title: '渲染对照', earned: 0, max_points: 3,
+      status: 'unknown', evidence: [{url: 'https://example.com/product', value: null}]}]},
+    advisories: [{key: 'keywords', title: '目标关键词相关性', status: 'needs_input'}]};
+  const html = render(seo);
+  assert.match(html, /70–76/);
+  assert.match(html, /渲染对照/);
+  assert.match(html, /0 \/ 3 基础分/);
+  assert.match(html, /目标关键词相关性/);
+  assert.match(html, /需提供目标词/);
+});

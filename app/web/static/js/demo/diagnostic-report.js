@@ -194,7 +194,7 @@ function renderOverview(task, data, lang) {
   const summary = seo && !geo ? result.summary || {} : result.seo_summary || {};
   const scores = [
     ...(data.sgeo ? [{ label: tx(lang, 'SGEO 搜索就绪度', 'SGEO search readiness'), score: data.sgeo.score, status: data.sgeo.readiness_status || data.sgeo.status, note: data.sgeo.provisional ? tx(lang, '暂定评分', 'Provisional score') : data.sgeo.scoring_version }] : []),
-    ...(seo ? [{ label: tx(lang, 'SEO 健康分', 'SEO health score'), score: seo.overall_score ?? seo.score ?? summary.overall_score, status: seo.status || summary.status, note: data.seoVersion }] : []),
+    ...(seo ? [{ label: tx(lang, 'SEO 健康分', 'SEO health score'), score: seo.overall_score ?? seo.score ?? summary.overall_score, status: seo.score_range?.provisional ? 'provisional' : seo.status || summary.status, note: data.seoVersion }] : []),
     ...(geo && !data.sgeo ? [{ label: tx(lang, '站内 GEO 就绪度', 'On-site GEO readiness'), score: geo.score, status: geo.readiness_status || geo.status, note: geo.provisional ? tx(lang, '暂定评分', 'Provisional score') : geo.scoring_version }] : [])
   ];
   const title = tx(lang, data.sgeo ? '网站 SGEO 诊断报告' : seo && geo ? '历史 SEO+GEO 诊断报告' : seo ? '网站 SEO 诊断报告' : '网站 GEO 诊断报告',
@@ -216,6 +216,7 @@ function renderOverview(task, data, lang) {
           <div><strong>${data.issues.length}</strong><span>${tx(lang, '待整改', 'Issues')}</span></div>
           <div><strong>${data.pending.length}</strong><span>${tx(lang, '待核验事项', 'Unverified checks')}</span></div>
         </div>
+        ${seo?.score_range?.provisional ? `<p class="dr-score-bounds">${tx(lang, '已确认分数至待核验上限', 'Confirmed score to possible maximum')} <b>${n(seo.score_range.min)}–${n(seo.score_range.max)}</b></p>` : ''}
         ${geo ? `<p class="dr-score-bounds">${tx(lang, '证据覆盖率', 'Evidence coverage')} <b>${pct(geo.coverage?.evidence_coverage)}</b>
           <span>${tx(lang, '分数区间', 'Score bounds')} ${(geo.score_range || []).map(n).join('–') || '—'}</span>
           <span>${geo.coverage?.blocked_pages ?? 0} ${tx(lang, '个阻断页面', 'blocked pages')}</span></p>` : ''}
@@ -271,6 +272,28 @@ function renderCoverage(data, lang) {
     </li>`).join('')}</ul>` : empty(tx(lang, '此历史结果未保存检查清单，可重新诊断以补充。', 'This historical result has no checklist. Run a new audit to collect one.'))}</details>`;
 }
 
+function seoEvidence(row, lang) {
+  const evidence = row.evidence || [];
+  if (!evidence.length) return '';
+  const urls = [...new Set(evidence.map(item => item.url).filter(Boolean))].slice(0, 3);
+  return `<details class="dr-raw"><summary>${tx(lang, '查看检测证据', 'View evidence')}</summary>
+    <p>${urls.map(url => safeLink(url)).join('<br>')}</p><pre>${e(JSON.stringify(evidence, null, 2))}</pre></details>`;
+}
+
+function renderSeoRules(rules, lang) {
+  if (!rules?.length) return '';
+  return `<ul class="dr-dim-checks">${rules.map(row => `<li><div><strong>${e(row.title)}</strong>
+    <small>${row.status === 'na' ? '—' : n(row.earned)} / ${n(row.max_points)} ${tx(lang, '基础分', 'base points')}</small>
+    ${seoEvidence(row, lang)}</div>${row.status === 'incomplete' ? tx(lang, '部分待核验', 'Partly verified') : chip(row.status, lang)}</li>`).join('')}</ul>`;
+}
+
+function renderSeoAdvisories(seo, lang) {
+  if (!seo?.advisories?.length) return '';
+  return `<section class="report-section">${heading(tx(lang, '辅助检查与人工复核', 'Advisory checks'), tx(lang, '以下检查仅供复核，不计入 SEO 总分。', 'These checks are reported separately from the SEO score.'))}
+    <ul class="dr-dim-checks">${seo.advisories.map(row => `<li><div><strong>${e(row.title)}</strong><p>${e(row.note || '')}</p>${seoEvidence(row, lang)}</div>
+      <span>${row.status === 'needs_input' ? tx(lang, '需提供目标词', 'Target keywords needed') : row.status === 'review' ? tx(lang, '有证据可复核', 'Evidence for review') : tx(lang, '待核验', 'Unverified')}</span></li>`).join('')}</ul></section>`;
+}
+
 function renderDimensions(data, lang) {
   const evidenceEngine = engine => engine !== 'SEO';
   return `<section class="report-section dimensions-section" id="diagnosis-dimensions">${heading(tx(lang, '维度评估', 'Scored dimensions'), data.sgeo ? tx(lang, '六个维度合计 100%；每项检查只归属一个维度，展开查看计分与改进建议。', 'Six dimensions weighted to 100%. Each check belongs to one dimension. Expand for scoring and recommendations.') : tx(lang, '展开查看权重、计分依据与建议。', 'Expand for weights, scoring evidence, and recommendations.'), data.dimensions.length)}
@@ -289,6 +312,7 @@ function renderDimensions(data, lang) {
             [tx(lang, '适用积分', 'Applicable points'), n(d.applicable_points)],
             [tx(lang, '维度分', 'Dimension score'), tx(lang, '已获积分 ÷ 已测积分 × 100', 'Earned ÷ measured × 100')]
           ] : [[tx(lang, '加权得分', 'Weighted contribution'), n(d.weighted_value)]])}
+          ${engine === 'SEO' ? renderSeoRules(data.seo?.rule_scores?.[d.key], lang) : ''}
           ${owned.length ? `<ul class="dr-dim-checks">${owned.map(check => `<li data-check-id="${e(check.id)}"><span>${evidenceEngine(engine) ? `<strong class="dr-diagnostic-name">${e(check.diagnostic_name)}</strong>` : `<code>${e(check.id)}</code>`} ${e(check.label)}${evidenceEngine(engine) ? `<small>${tx(lang, '规则积分', 'Rule points')} ${n(check.max_points)}</small>` : ''}</span>${chip(check.status, lang)}</li>`).join('')}</ul>` : ''}
           ${cleanList(d.issues).map(issue => `<p>${e(issue)}</p>`).join('')}
           ${cleanList(d.recommendations).map(rec => `<p class="dr-rec">${e(rec)}</p>`).join('')}
@@ -428,6 +452,12 @@ function renderPages(data, lang) {
             ${seo ? `<section class="dr-meta-card">
               <h4>${tx(lang, 'SEO 页面信号', 'SEO page signals')}</h4>
               ${metaRows([
+                ...(seo.indexability?.status ? [[tx(lang, '可索引性', 'Index eligibility'),
+                  ({eligible: tx(lang, '具备索引条件', 'Eligible'), blocked: tx(lang, '存在阻断', 'Blocked'),
+                    na: tx(lang, '功能页，不适用', 'Utility page, N/A'), unknown: tx(lang, '待核验', 'Unverified'),
+                    alternate: tx(lang, '指向其他首选网址', 'Alternative URL')})[seo.indexability.status]],
+                  ...(seo.indexability.reasons?.length ? [[tx(lang, '依据', 'Evidence'), seo.indexability.reasons.join(', ')]] : []),
+                  ...(seo.indexability.preferred_url ? [[tx(lang, '首选网址', 'Preferred URL'), seo.indexability.preferred_url]] : [])] : []),
                 ['Title', seo.title],
                 [tx(lang, '描述', 'Description'), seo.meta_description],
                 ['Canonical', seo.canonical],
@@ -649,7 +679,7 @@ export function renderDiagnosticReport({ task, host, lang = 'zh', setCachedRepor
     ${renderOverview(task, data, lang)}<nav class="dr-nav" aria-label="${tx(lang, '报告目录', 'Report sections')}">${nav.map(([id, label]) => `<a href="#diagnosis-${id}" data-report-nav>${label}</a>`).join('')}</nav>
     ${renderBlockers(data.geo, lang)}
     ${renderIssues(data, lang)}${renderCoverage(data, lang)}${renderEvidenceProfile(data, lang)}
-    ${renderDimensions(data, lang)}${renderActions(data, result, lang)}${renderPlatforms(data, lang)}
+    ${renderDimensions(data, lang)}${renderSeoAdvisories(data.seo, lang)}${renderActions(data, result, lang)}${renderPlatforms(data, lang)}
     ${renderPages(data, lang)}${renderSnapshot(result, lang)}${renderMethod(data, result, lang)}
   </div>`;
   mountDiagnosticReport(host);

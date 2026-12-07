@@ -6,7 +6,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from app.models.audit import ObservationInput
-from app.models.requests import LLMConfig, TaskType, UrlRequest
+from app.models.requests import KeywordMap, LLMConfig, TaskType, UrlRequest
 from app.models.storage import SiteAssetSummary
 
 # 任务状态枚举
@@ -20,6 +20,7 @@ class TaskAuditRequest(UrlRequest):
     """异步审计任务创建请求"""
 
     task_type: TaskType = "site_seo_audit"
+    target_keywords: KeywordMap = Field(default_factory=dict)
     force_refresh: bool = False  # 是否强制跳过缓存重新执行
     observation: ObservationInput | None = None
 
@@ -55,6 +56,7 @@ class AuditTask(BaseModel):
     url: str               # 原始输入 URL
     normalized_url: str    # 规范化 URL
     domain: str            # 目标域名
+    target_keywords: KeywordMap = Field(default_factory=dict)
     cache_key: str         # SHA256 缓存键
     audit_scope: Literal["site", "page"] = "site"
     country: str | None = None

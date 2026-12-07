@@ -87,6 +87,16 @@ def test_seo_excel_export_contains_issue_and_link_sheets(monkeypatch):
     monkeypatch.setattr(demo_access, "settings", replace(settings, demo_access_token="test-token"))
     task = make_task().model_copy(update={"status": "completed", "task_type": "site_seo_audit"})
     task.result["seo"].update({
+        "scoring_version": "seo-audit-v3",
+        "score_range": {"min": 72, "max": 80, "provisional": True},
+        "rule_scores": {
+            "technical": [{
+                "key": "mobile", "title": "移动端适配", "earned": 1.0, "max_points": 2,
+                "status": "incomplete", "measured": 1, "applicable": 2,
+                "evidence": [{"url": "https://example.com/de/", "value": None, "signal": "mobile_layout"}],
+            }],
+        },
+        "advisories": [{"key": "llms", "title": "llms.txt", "status": "review", "note": "已记录", "evidence": []}],
         "coverage_checks": [{"id": "CHK-014", "summary": "Title 缺失"}],
         "issues_table": [{
             "issue_id": "P-001", "check_item": "页面标题", "priority": "P1", "severity": "high",
@@ -94,6 +104,7 @@ def test_seo_excel_export_contains_issue_and_link_sheets(monkeypatch):
             "evidence": "https://example.com/de/", "recommendation": "补齐 Title", "owner_team": "SEO",
         }],
     })
+    task.result["seo"]["sampled_pages"][0]["indexability"] = {"status": "eligible", "reasons": []}
 
     async def get_task(task_id):
         return task if task_id == task.task_id else None
@@ -111,7 +122,8 @@ def test_seo_excel_export_contains_issue_and_link_sheets(monkeypatch):
         strings_xml = archive.read("xl/sharedStrings.xml").decode("utf-8")
     assert 'name="问题清单"' in workbook_xml
     assert 'name="链接清单"' in workbook_xml
-    for expected in ["问题类型", "检查事项", "问题描述", "影响", "建议", "负责人", "页面标题", "内容字数", "状态码", "抓取时间", "响应耗时（ms）"]:
+    assert 'name="评分细则"' in workbook_xml
+    for expected in ["问题类型", "检查事项", "问题描述", "影响", "建议", "负责人", "页面标题", "内容字数", "状态码", "抓取时间", "响应耗时（ms）", "收录资格", "可收录", "移动端适配", "部分待核验", "辅助复核（不计分）"]:
         assert expected in strings_xml
     assert "页面标题" in strings_xml
     assert "补齐 Title" in strings_xml

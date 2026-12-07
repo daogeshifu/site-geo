@@ -85,11 +85,22 @@ GENERIC_ANCHOR_TEXTS = {
     "fr": {"ici", "en savoir plus", "lire la suite", "plus", "voir plus", "détails"},
 }
 ANSWER_FIRST_PATTERNS = {
-    "default": ["we help", "we provide", "our service", "is a", "is an", "helps businesses", "can help"],
+    "default": [
+        "we help", "we provide", "our service", "is a", "is an", "refers to", "defined as",
+        "helps businesses", "can help", "in short", "the short answer", "summary:",
+        "是指", "定义为", "是一种", "是一款", "是一套", "核心结论", "简而言之", "简单来说",
+        "一句话", "主要用于", "旨在提供", "致力于提供", "直接回答",
+    ],
+    "zh": ["是指", "定义为", "是一种", "是一款", "是一套", "核心结论", "简而言之", "简单来说", "主要用于", "我们提供", "专注于"],
     "de": ["wir helfen", "wir bieten", "ist ein", "ist eine", "kann helfen"],
     "nl": ["wij helpen", "wij bieden", "is een", "kan helpen"],
     "fr": ["nous aidons", "nous proposons", "est un", "est une", "peut aider"],
 }
+QUESTION_HEADING_RE = re.compile(
+    r"(?:[?？]\s*$|^(?:what|how|why|which|when|where|can|does|is|are|vs\.?|compare)\b|"
+    r"(?:什么是|如何|怎么|怎样|为什么|为何|哪种|哪个|对比|区别|常见问题|问答))",
+    re.I,
+)
 
 
 def _pattern_list(values: dict[str, list[str]], locale: str | None) -> list[str]:
@@ -210,16 +221,31 @@ def assess_link_context(
     }
 
 
+def has_question_headings(headings: list[dict[str, str]] | list[Any]) -> bool:
+    """检测标题中是否包含问答式或对话式查询标题。"""
+    for item in headings:
+        text = str(item.get("text", "") if isinstance(item, dict) else item).strip()
+        if text and QUESTION_HEADING_RE.search(text):
+            return True
+    return False
+
+
 def is_answer_first(text: str, locale: str | None = None) -> bool:
     """检测页面是否采用"先答后述"结构（AI 引用友好的写作方式）
 
-    检查前 80 个词是否包含直接回答性短语（"we help"/"is a"/"can help" 等）
-    至少需要 20 个词才进行判断
+    兼容英文按词与中文按字统计，检查开篇前 80 词 / 260 字符是否含直答或定义模式。
     """
-    words = re.findall(r"\S+", text or "")
-    lead = " ".join(words[:80]).lower()
+    raw = (text or "").strip()
+    if not raw:
+        return False
+    tokens = re.findall(r"[\u3400-\u9fff]|[^\W_\u3400-\u9fff]+", raw)
+    if len(tokens) < 16:
+        return False
+    words = re.findall(r"\S+", raw)
+    lead_by_words = " ".join(words[:80])
+    lead = (lead_by_words if len(lead_by_words) <= 320 else raw[:320]).lower()
     patterns = _pattern_list(ANSWER_FIRST_PATTERNS, locale)
-    return len(words) >= 20 and any(pattern in lead for pattern in patterns)
+    return any(pattern in lead for pattern in patterns)
 
 
 def evaluate_heading_quality(headings: list[dict[str, str]] | list[Any]) -> dict[str, Any]:

@@ -32,6 +32,81 @@ def _rendered_html_snapshot(html: str) -> dict[str, Any]:
     }
 
 
+# Sample the topmost visible fixed/dialog elements during the first three seconds.
+_MOBILE_OVERLAY_OBSERVER = """(() => {
+    const audit = window.__seoOverlay = {samples: 0, peak_ratio: 0, close_size: null, first_ms: null, appearances: 0};
+    let visible = false;
+    const timer = setInterval(() => {
+        const now = performance.now();
+        if (now > 3000) { clearInterval(timer); return; }
+        const w = innerWidth, h = innerHeight;
+        if (!document.body || !w || !h) return;
+        audit.samples++;
+        let largest = 0, close = null;
+        for (const x of [0.25, 0.5, 0.75]) for (const y of [0.25, 0.5, 0.75]) {
+            let el = document.elementFromPoint(w*x, h*y);
+            while (el && el !== document.body) {
+                if (el.matches('dialog[open],[aria-modal="true"]') || getComputedStyle(el).position === 'fixed') {
+                    const r = el.getBoundingClientRect();
+                    const area = Math.max(0,Math.min(w,r.right)-Math.max(0,r.left))
+                               * Math.max(0,Math.min(h,r.bottom)-Math.max(0,r.top)) / (w*h);
+                    if (area > largest) {
+                        largest = area;
+                        const button = el.querySelector('[aria-label*="close" i],[aria-label*="关闭"],button.close,[data-dismiss]');
+                        const b = button?.getBoundingClientRect();
+                        close = b ? Math.round(Math.min(b.width,b.height)) : null;
+                    }
+                }
+                el = el.parentElement;
+            }
+        }
+        if (largest > 0.30 && !visible) { audit.appearances++; audit.first_ms ??= Math.round(now); }
+        visible = largest > 0.30;
+        if (largest >= audit.peak_ratio) { audit.peak_ratio=largest; audit.close_size=close; }
+    }, 250);
+})();"""
+
+
+_MOBILE_USABILITY_PROBE = """(() => {
+    const innerWidth = window.innerWidth || 0;
+    const scrollWidth = Math.max(document.documentElement?.scrollWidth || 0, document.body?.scrollWidth || 0);
+    const sizes = [];
+    for (const p of document.querySelectorAll('main p, article p, p')) {
+        const text = (p.innerText || '').trim();
+        if (text.length < 20) continue;
+        const r = p.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) continue;
+        const px = parseFloat(getComputedStyle(p).fontSize);
+        if (Number.isFinite(px) && px > 0) sizes.push(px);
+        if (sizes.length >= 25) break;
+    }
+    sizes.sort((a, b) => a - b);
+    let bodyFontPx = sizes.length ? sizes[Math.floor(sizes.length / 2)] : null;
+    if (bodyFontPx == null && document.body) {
+        const px = parseFloat(getComputedStyle(document.body).fontSize);
+        if (Number.isFinite(px) && px > 0) bodyFontPx = px;
+    }
+    let checked = 0, small = 0;
+    for (const el of document.querySelectorAll('button,[role="button"],input:not([type="hidden"]),select,nav a,header a')) {
+        const style = getComputedStyle(el);
+        if (style.display === 'none' || style.visibility === 'hidden' || parseFloat(style.opacity) === 0) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) continue;
+        checked++;
+        if (Math.min(r.width, r.height) < 44) small++;
+        if (checked >= 40) break;
+    }
+    return {
+        inner_width: Math.round(innerWidth),
+        scroll_width: Math.round(scrollWidth),
+        horizontal_overflow: innerWidth > 0 && scrollWidth > innerWidth + 2,
+        body_font_px: bodyFontPx != null ? Math.round(bodyFontPx * 10) / 10 : null,
+        tap_targets_checked: checked,
+        small_tap_targets: small,
+    };
+})()"""
+
+
 class GoogleRenderService:
     """Approximate Google's Web Rendering Service with headless Chromium."""
 
@@ -82,6 +157,7 @@ class GoogleRenderService:
         initial_html: str = "",
         agent_token: str = "Googlebot",
         mobile: bool = True,
+        measure_overlay: bool = False,
         allow_resource: Callable[[str], Awaitable[bool]] | None = None,
     ) -> dict[str, Any]:
         """Capture actual Chromium evidence without running an SEO assessment."""
@@ -106,6 +182,8 @@ class GoogleRenderService:
         response_headers: dict[str, str] = {}
         request_headers: dict[str, str] = {}
         redirect_chain: list[dict[str, Any]] = []
+        mobile_overlay = None
+        mobile_usability = None
         timed_out = False
 
         async with async_playwright() as playwright:
@@ -127,6 +205,8 @@ class GoogleRenderService:
                 timezone_id="America/Los_Angeles",
             )
             page = await context.new_page()
+            if measure_overlay:
+                await page.add_init_script(_MOBILE_OVERLAY_OBSERVER)
             validated_origins = {
                 f"{urlparse(normalized).scheme}://{urlparse(normalized).netloc}"
             }
@@ -240,6 +320,11 @@ class GoogleRenderService:
                     )
                 except PlaywrightTimeoutError:
                     timed_out = True
+                if measure_overlay:
+                    await page.wait_for_function("performance.now() >= 3100", timeout=4000)
+                    mobile_overlay = await page.evaluate("window.__seoOverlay || null")
+                if mobile and measure_overlay:
+                    mobile_usability = await page.evaluate(_MOBILE_USABILITY_PROBE)
                 final_url = page.url
                 rendered_html = await page.content()
             except PlaywrightTimeoutError:
@@ -274,6 +359,8 @@ class GoogleRenderService:
         return {
             "status": "failed" if not navigation_succeeded else "warning" if timed_out else "passed",
             "engine": "Playwright Chromium",
+            **({"mobile_overlay": mobile_overlay} if measure_overlay else {}),
+            **({"mobile_usability": mobile_usability} if mobile and measure_overlay else {}),
             "user_agent": user_agent,
             "request": {
                 "requested_url": normalized,

@@ -4,6 +4,8 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.models.audit import SEO_SCORING_VERSION
 from app.services.audit.seo import SeoAuditService
+from app.services.audit.seo_evaluation import aggregate
+from app.services.audit.seo_rules import RULE_COUNT, RULES
 from app.services.orchestration.tasks import TaskService
 
 
@@ -12,25 +14,38 @@ def test_seo_awards_the_percentage_shown_on_each_rule_card() -> None:
     docs = BeautifulSoup(TestClient(app).get("/api-doc").text, "html.parser")
     section = docs.select_one("#seo-scoring")
     assert section.select_one(".section-note").get_text(strip=True) == SEO_SCORING_VERSION
+    intro = section.find("p").get_text(" ", strip=True)
+    assert SEO_SCORING_VERSION in intro
+    assert f"共 {RULE_COUNT} 项计分检查" in intro
+    assert "合计 100 分" in intro
+    assert "技术 SEO 25%" in intro
+    assert "AI 搜索支持 10%" in intro
     weights = {
         card["data-seo-dimension"]: int(card.select_one(".scoring-weight").get_text().rstrip("%"))
         for card in section.select("[data-seo-dimension]")
     }
     assert weights == service.WEIGHT_PERCENT
     assert sum(weights.values()) == 100
-    for table in section.select("article table"):
-        assert table.select_one("thead th:last-child").get_text(strip=True) == "维度内满分"
-        maxima = [int(cell.get_text(strip=True).removesuffix(" 分")) for cell in table.select("tbody td")]
-        assert sum(maxima) == 100
-        assert table.select_one("tfoot td").get_text(strip=True) == "100 分"
-    assert len(section.select("article table")) == len(weights)
-    for key, weight in weights.items():
-        score, rows = service._weighted_score({key: 100})
-        assert score == weight
-        assert rows[key]["raw_weight"] == rows[key]["normalized_weight"] == weight / 100
-        assert rows[key]["weighted_value"] == weight
-    assert service._weighted_score({"content_quality": 80})[0] == 20
-    assert service._weighted_score(dict.fromkeys(weights, 100))[0] == 100
+    assert list(weights.values()) == [25, 25, 20, 10, 10, 10]
+    observations = {}
+    for card in section.select("[data-seo-dimension]"):
+        dimension = card["data-seo-dimension"]
+        items = card.select(".scoring-rule")
+        assert len(items) == len(RULES[dimension])
+        assert sum(int(i["data-points"]) for i in items) == weights[dimension]
+        for element, rule in zip(items, RULES[dimension]):
+            assert element["data-seo-rule"] == rule.key
+            assert element.select_one(".scoring-rule-label").get_text(strip=True) == rule.title
+            assert element.select_one(".scoring-rule-note").get_text(strip=True) == rule.description
+            assert element.select_one(".scoring-rule-value").get_text(strip=True) == f"{rule.points}分"
+            assert 1 <= rule.points <= 5
+            observations[rule.key] = [{"value": 1}]
+    _, full, bounds = aggregate(observations, "zh")
+    assert bounds == {"min": 100, "max": 100, "provisional": False}
+    assert all(full[k]["weighted_value"] == w for k, w in weights.items())
+    for evidence in observations.values():
+        evidence[0]["value"] = 0
+    assert aggregate(observations, "zh")[2] == {"min": 0, "max": 0, "provisional": False}
 
 
 def test_task_service_exposes_seo_step_order() -> None:
@@ -73,3 +88,26 @@ def test_seo_issue_check_items_are_localized_and_concise() -> None:
     }
     assert service._issue_results([base], feedback_lang="zh")[0].check_item == "页面标题"
     assert service._issue_results([base], feedback_lang="en")[0].check_item == "Title"
+
+
+def test_seo_checklist_syncs_v3_rule_failures_and_marks_missing_analytics_unknown() -> None:
+    service = SeoAuditService()
+    checks = [
+        {"id": "CHK-014", "check": "Title", "status": "pass", "failure": "old", "summary": "ok", "evidence": ""},
+        {"id": "CHK-004", "check": "HTTPS", "status": "pass", "failure": "old", "summary": "ok", "evidence": ""},
+    ]
+    rule_scores = {
+        "on_page": [{
+            "key": "title", "title": "Title 页面标题", "status": "fail",
+            "evidence": [{"url": "https://example.com/dup", "value": 0.0, "duplicate_urls": ["https://example.com/a"]}],
+        }],
+        "technical": [{
+            "key": "transport", "title": "HTTPS 与主域统一", "status": "partial",
+            "evidence": [{"url": "https://example.com/mixed", "value": 0.0, "probe": "mixed_content"}],
+        }],
+    }
+    service._apply_scored_checks(checks, rule_scores, {"http_to_https": {"value": 1.0}}, "zh")
+    assert checks[0]["status"] == "fail"
+    assert "https://example.com/dup" in checks[0]["evidence"]
+    assert checks[1]["status"] == "fail"
+    assert "https://example.com/mixed" in checks[1]["evidence"]

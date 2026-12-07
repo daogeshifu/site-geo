@@ -141,6 +141,7 @@ class TaskService:
                 request.target_locale,
                 audit_scope=request.audit_scope,
                 country=request.country,
+                target_keywords=request.target_keywords,
             )
         except ValueError as exc:
             raise AppError(400, "invalid URL", str(exc)) from exc
@@ -156,6 +157,7 @@ class TaskService:
             normalized_url=normalized_url,
             domain=domain,
             cache_key=cache_key,
+            target_keywords=request.target_keywords,
             audit_scope=request.audit_scope,
             country=request.country,
             task_type=request.task_type,
@@ -775,6 +777,7 @@ class TaskService:
         seo = await self.seo_audit_service.audit(
             task.url,
             discovery,
+            target_keywords=task.target_keywords,
             mode=task.mode,
             llm_config=task.llm,
             feedback_lang=task.feedback_lang,

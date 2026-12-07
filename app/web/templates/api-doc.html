@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="description" content="GEO Audit API 接入文档，包含异步网站审计、任务查询、页面证据、多平台爬虫测试与评分规则。" />
   <title>API 文档 · GEO Audit</title>
-  <link rel="stylesheet" href="/static/css/api-doc.css?v=20261207-seo-points" />
+  <link rel="stylesheet" href="/static/css/api-doc.css?v=20261207-seo-v3" />
   <script src="/static/js/api-doc.js?v=20261111-docs-layout" defer></script>
 </head>
 <body>
@@ -95,7 +95,7 @@
         <p>新增 <code>site_geo_only_audit</code>：网站 GEO 审计，执行 discovery → geo → observation → summary。保留 <code>site_geo_audit</code> 标识，升级为网站 SGEO 诊断，执行 discovery → sgeo → observation → summary，以一套六维规则计算统一分数。</p>
         <div class="table-wrap"><table><thead><tr><th>任务类型</th><th>评分口径</th><th>结果位置</th></tr></thead><tbody>
 <tr><td><code>site_geo_only_audit</code> 网站 GEO 审计</td><td>站内六维就绪度，onsite-geo-v3（27项检查）；不含外链、OG/Twitter卡片、一般安全响应头或平台推测分</td><td><code>result.geo.score</code> / <code>summary.geo_score</code></td></tr>
-<tr><td><code>site_seo_audit</code> 网站 SEO 审计</td><td>六个维度的权重合计 100%。外链为品牌权威支持信号，OG/Twitter属于技术支持检查</td><td><code>result.seo.overall_score</code> / <code>summary.overall_score</code></td></tr>
+<tr><td><code>site_seo_audit</code> 网站 SEO 审计</td><td>六大维度、{{ seo_rule_count }} 项计分检查，{{ seo_version }}（合计 100 分）；另含 {{ seo_advisories|length }} 项不计分辅助复核</td><td><code>result.seo.overall_score</code> / <code>summary.overall_score</code></td></tr>
 <tr><td><code>site_geo_audit</code> 网站 SGEO 诊断</td><td>六维、29项唯一检查，onsite-sgeo-v2；融合搜索与生成式检索的共用能力</td><td><code>result.sgeo.score</code> / <code>summary.sgeo_score</code></td></tr>
 <tr><td><code>site_content_audit</code> 网站内容审计</td><td>单篇内容评分，独立于上述站点评分</td><td><code>result.content</code> / <code>result.summary</code></td></tr>
 </tbody></table></div>
@@ -241,14 +241,14 @@
 
       <section class="doc-section" id="seo-checklist" data-doc-section aria-labelledby="seo-checklist-title">
         <h2 id="seo-checklist-title">检测清单说明</h2>
-        <p>网站 SEO 审计固定运行 26 项检查，覆盖六大评分维度。清单展示诊断证据，问题清单仅收录未通过项，并按影响程度分为 P0、P1、P2。</p>
-        <div class="checklist-concepts"><div><h3>覆盖清单</h3><p>全部检查项，标记通过、待优化或不适用。</p></div><div><h3>问题清单</h3><p>未通过项及其优先级，帮助安排修复。</p></div><div><h3>维度评分</h3><p>按站点信号汇总，不等于问题数量求和。</p></div></div>
+        <p>网站 SEO 审计提供 26 项诊断清单与六个维度的评分明细。清单展示诊断证据，问题清单仅收录未通过项，并按影响程度分为 P0、P1、P2。</p>
+        <div class="checklist-concepts"><div><h3>覆盖清单</h3><p>标记通过、待优化、待核验或不适用。</p></div><div><h3>问题清单</h3><p>未通过项及其优先级，帮助安排修复。</p></div><div><h3>维度评分</h3><p>按站点信号汇总，不等于问题数量求和。</p></div></div>
         <p class="doc-note">26项清单用于展示检查证据；各维度的实际权重与计算方式见 <a href="#seo-scoring">SEO 评分规则</a>。</p>
         <p class="doc-note"><code>task_type=site_seo_audit</code> 未开启 Full Audit 时最多采样 8 页；开启后默认 12 页，<code>max_pages</code> 范围为 5–10000。</p>
         <div class="checklist-controls" hidden><label class="checklist-search"><span class="sr-only">搜索检查项</span><input type="search" id="checklist-search" placeholder="搜索检查项或编号" /></label><label><span class="sr-only">按评分维度筛选</span><select id="checklist-dimension"><option value="">全部维度</option><option>技术 SEO</option><option>内容质量</option><option>页面 SEO</option><option>结构化数据</option><option>性能体验</option><option>AI 搜索 / GEO</option><option>数据衡量（辅助）</option></select></label><span class="checklist-count" id="checklist-count" role="status" aria-live="polite">26 项检查</span></div>
         <div class="table-wrap" role="region" aria-label="26 项 SEO 检测清单" tabindex="0"><table class="checklist-table"><thead><tr><th scope="col">编号</th><th scope="col">归属维度</th><th scope="col">检查项</th><th scope="col">检查标准</th></tr></thead><tbody>
 <tr><td>CHK-001</td><td>技术 SEO</td><td><strong>Robots</strong></td><td>robots.txt 可用且声明本站 Sitemap</td></tr>
-<tr><td>CHK-002</td><td>技术 SEO</td><td><strong>站点地图</strong></td><td>XML Sitemap 存在、全 HTTPS、无脏数据</td></tr>
+<tr><td>CHK-002</td><td>技术 SEO</td><td><strong>站点地图</strong></td><td>检查 XML Sitemap 是否有效，抽查其中的网址、状态、索引指令与 Canonical。</td></tr>
 <tr><td>CHK-003</td><td>数据衡量（辅助）</td><td><strong>数据追踪</strong></td><td>GA4 与 GSC 验证信号均可识别</td></tr>
 <tr><td>CHK-004</td><td>技术 SEO</td><td><strong>HTTPS</strong></td><td>HTTP 自动 301 到首选 HTTPS 地址</td></tr>
 <tr><td>CHK-005</td><td>技术 SEO</td><td><strong>主域统一</strong></td><td>www 与非 www 统一到首选主域</td></tr>
@@ -257,19 +257,19 @@
 <tr><td>CHK-008</td><td>技术 SEO</td><td><strong>HTTP 状态</strong></td><td>核心页面无 4xx、5xx 或明显重定向链</td></tr>
 <tr><td>CHK-009</td><td>技术 SEO</td><td><strong>移动适配</strong></td><td>Viewport 与移动端基础适配正常</td></tr>
 <tr><td>CHK-010</td><td>性能体验</td><td><strong>页面性能</strong></td><td>响应、阻塞资源与核心页面负担可控</td></tr>
-<tr><td>CHK-011</td><td>技术 SEO</td><td><strong>多语言</strong></td><td>hreflang 与目标语言版本一致</td></tr>
-<tr><td>CHK-012</td><td>技术 SEO</td><td><strong>索引指令</strong></td><td>Noindex 未误伤应收录的核心页面</td></tr>
-<tr><td>CHK-013</td><td>技术 SEO</td><td><strong>JS 渲染</strong></td><td>初始 HTML 可见核心标题、正文和链接</td></tr>
+<tr><td>CHK-011</td><td>技术 SEO</td><td><strong>多语言</strong></td><td>核对多语言标签、自引用及目标页互返链接。</td></tr>
+<tr><td>CHK-012</td><td>技术 SEO</td><td><strong>索引指令</strong></td><td>检查预期收录页的 Meta Robots、Googlebot 和 X-Robots-Tag。</td></tr>
+<tr><td>CHK-013</td><td>技术 SEO</td><td><strong>JS 渲染</strong></td><td>对照原始 HTML 与渲染 DOM 中的主要内容、内链和索引声明。</td></tr>
 <tr><td>CHK-014</td><td>页面 SEO</td><td><strong>页面标题</strong></td><td>Title 唯一、含主题词且长度合适</td></tr>
 <tr><td>CHK-015</td><td>页面 SEO</td><td><strong>页面描述</strong></td><td>Meta Description 完整且长度合适</td></tr>
 <tr><td>CHK-016</td><td>页面 SEO</td><td><strong>标题层级</strong></td><td>H 标签层级合理且核心页仅一个 H1</td></tr>
-<tr><td>CHK-017</td><td>技术 SEO</td><td><strong>规范链接</strong></td><td>Canonical 与首选最终 URL 对齐</td></tr>
+<tr><td>CHK-017</td><td>技术 SEO</td><td><strong>规范链接</strong></td><td>验证规范目标是否可访问、可索引，并检查跨页规范链接的正文一致性。</td></tr>
 <tr><td>CHK-018</td><td>技术 SEO</td><td><strong>语言声明</strong></td><td>HTML lang 属性准确且完整</td></tr>
 <tr><td>CHK-019</td><td>页面 SEO</td><td><strong>图片文本</strong></td><td>内容图片具备描述性 Alt 文本</td></tr>
 <tr><td>CHK-020</td><td>页面 SEO</td><td><strong>内部链接</strong></td><td>锚文本语义清晰且无异常 nofollow</td></tr>
 <tr><td>CHK-021</td><td>性能体验</td><td><strong>页面体量</strong></td><td>HTML 与页面负担处于合理范围</td></tr>
 <tr><td>CHK-022</td><td>性能体验</td><td><strong>图片加载</strong></td><td>懒加载与图片尺寸声明合理</td></tr>
-<tr><td>CHK-023</td><td>内容质量</td><td><strong>内容深度</strong></td><td>核心主题覆盖与页面深度充足</td></tr>
+<tr><td>CHK-023</td><td>内容质量</td><td><strong>内容深度</strong></td><td>按模板检查薄内容及不同规范页面间的重复或近似正文。</td></tr>
 <tr><td>CHK-024</td><td>内容质量</td><td><strong>内容可信度</strong></td><td>作者、日期、案例等 E-E-A-T 信号完整</td></tr>
 <tr><td>CHK-025</td><td>内容质量</td><td><strong>内容引用</strong></td><td>具备引用、FAQ 与 answer-first 结构</td></tr>
 <tr><td>CHK-026</td><td>AI 搜索 / GEO</td><td><strong>AI 可见性</strong></td><td>AI 抓取、实体与可引用结构达到基础水平</td></tr>
@@ -277,177 +277,32 @@
       </section>
 
       <section class="doc-section scoring-section" id="seo-scoring" data-doc-section aria-labelledby="seo-scoring-title">
-        <div class="section-heading"><h2 id="seo-scoring-title">SEO 评分规则</h2><span class="section-note">seo-audit-v2</span></div>
-        <p>每个维度按 100 分评分。卡片顶部的百分比是该维度占 SEO 总分的权重，表内分值是各项在该维度内最多可得的分数。</p>
-        <div class="scoring-formula"><strong>SEO 总分</strong><p>六项「维度得分 × 总分权重」相加，满分 100 分</p><span>例如，内容质量得 80 分，占总分 25%，最终贡献 80 × 25% = 20 分。</span></div>
+        <div class="section-heading"><h2 id="seo-scoring-title">SEO 评分规则</h2><span class="section-note">{{ seo_version }}</span></div>
+        <p><code>{{ seo_version }}</code>：覆盖「技术 SEO、内容质量、页面 SEO、结构化数据、性能体验、AI 搜索支持」六大维度，共 {{ seo_rule_count }} 项计分检查、合计 100 分（技术 SEO {{ seo_weights.technical }}% / 内容质量 {{ seo_weights.content_quality }}% / 页面 SEO {{ seo_weights.on_page }}% / 结构化数据 {{ seo_weights.schema }}% / 性能体验 {{ seo_weights.performance }}% / AI 搜索支持 {{ seo_weights.ai_search }}%），另含 {{ seo_advisories|length }} 项不计分辅助复核。每项右侧显示基础满分。</p>
+        <div class="scoring-formula"><strong>SEO 总分</strong><p>六个维度的实际贡献相加，满分 100 分</p><span>每项按适用样本的表现给分。某项全部不适用时，其分值在同维度的适用项中按比例分配。待核验项保留在分数区间内，当前总分显示已确认的下限。</span></div>
         <div class="scoring-grid" aria-label="SEO 六个维度的评分细则">
-          <article class="scoring-card" data-seo-dimension="technical" data-weight="25" aria-labelledby="seo-technical-title">
-            <header class="scoring-card-header">
-              <h3 id="seo-technical-title">技术 SEO</h3>
-              <div class="seo-weight"><span>占总分</span><strong class="scoring-weight">25%</strong></div>
-            </header>
-            <table class="seo-score-table" aria-label="技术 SEO维度内配分">
-              <thead><tr><th scope="col">评分项目</th><th scope="col">维度内满分</th></tr></thead>
-              <tbody>
-                <tr><th scope="row">抓取与渲染</th><td>30 分</td></tr>
-                <tr><th scope="row">页面声明与标题</th><td>18 分</td></tr>
-                <tr><th scope="row">社交与多语言标记</th><td>12 分</td></tr>
-                <tr><th scope="row">安全与缓存</th><td>20 分</td></tr>
-                <tr><th scope="row">加载性能与图片</th><td>20 分</td></tr>
-              </tbody>
-              <tfoot><tr><th scope="row">维度合计</th><td>100 分</td></tr></tfoot>
-            </table>
-            <details class="reference-details seo-rule-details">
-              <summary>查看计分细则<span class="sr-only">（技术 SEO）</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron" /></svg></summary>
-              <dl>
-                <dt>抓取与渲染</dt><dd>使用 HTTPS 得 8 分，存在 Sitemap 得 8 分，robots.txt 声明 Sitemap 得 4 分。SSR 信号最多 10 分，根据初始 HTML 的体积和可见词数分档。</dd>
-                <dt>页面声明与标题</dt><dd>首页有描述得 5 分，有 Canonical 得 5 分，有语言声明得 4 分，恰有一个 H1 得 4 分。</dd>
-                <dt>社交与多语言标记</dt><dd>Open Graph 标记 5 分，Twitter Card 标记 3 分，hreflang 标记 4 分。</dd>
-                <dt>安全与缓存</dt><dd>安全响应头按检查结果折算，最多 16 分。响应包含 ETag 或 Last-Modified 再得 4 分。</dd>
-                <dt>加载性能与图片</dt><dd>响应速度和渲染阻塞各最多 8 分。图片懒加载与尺寸声明合计最多 4 分。</dd>
-              </dl>
-            </details>
+          {% for key, rules in seo_rules.items() %}
+          <article class="scoring-card" data-seo-dimension="{{ key }}" data-weight="{{ seo_weights[key] }}" aria-labelledby="seo-{{ key }}-title">
+            <header class="scoring-card-header"><h3 id="seo-{{ key }}-title">{{ seo_names[key] }}</h3><span class="scoring-weight">{{ seo_weights[key] }}%</span></header>
+            <p class="scoring-basis">全局满分分配 {{ seo_weights[key] }}分 · 共 {{ rules|length }} 项</p>
+            <ul class="scoring-rules">
+              {% for rule in rules %}
+              <li class="scoring-rule" data-seo-rule="{{ rule.key }}" data-points="{{ rule.points }}">
+                <span class="scoring-rule-label">{{ rule.title }}</span><strong class="scoring-rule-value">{{ rule.points }}分</strong>
+                <p class="scoring-rule-note">{{ rule.description }}</p>
+              </li>
+              {% endfor %}
+            </ul>
           </article>
-          <article class="scoring-card" data-seo-dimension="content_quality" data-weight="25" aria-labelledby="seo-content-title">
-            <header class="scoring-card-header">
-              <h3 id="seo-content-title">内容质量</h3>
-              <div class="seo-weight"><span>占总分</span><strong class="scoring-weight">25%</strong></div>
-            </header>
-            <table class="seo-score-table" aria-label="内容质量维度内配分">
-              <thead><tr><th scope="col">评分项目</th><th scope="col">维度内满分</th></tr></thead>
-              <tbody>
-                <tr><th scope="row">内容总分</th><td>20 分</td></tr>
-                <tr><th scope="row">经验</th><td>20 分</td></tr>
-                <tr><th scope="row">专业度</th><td>20 分</td></tr>
-                <tr><th scope="row">权威性</th><td>20 分</td></tr>
-                <tr><th scope="row">可信度</th><td>20 分</td></tr>
-              </tbody>
-              <tfoot><tr><th scope="row">维度合计</th><td>100 分</td></tr></tfoot>
-            </table>
-            <details class="reference-details seo-rule-details">
-              <summary>查看计分细则<span class="sr-only">（内容质量）</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron" /></svg></summary>
-              <p>以下五项分别计算原始分，每项以 100 分封顶，再除以 5 计入维度分。例如，经验的原始分为 80 分，计入内容质量 16 分。</p>
-              <dl>
-                <dt>内容总分</dt><dd>服务页达 200 词得 7 分，达 400 词得 15 分。文章达 400 词得 10 分，达 800 词得 20 分。另计 FAQ 8 分、作者 10 分、日期 7 分、量化信息 12 分、来源区 6 分、文内引用 4 分、摘要 4 分、答案前置 8 分。标题质量、信息密度、内容分块和链接语义分别最多 12、10、8、6 分。</dd>
-                <dt>经验</dt><dd>案例研究页 30 分，量化结果 20 分，服务页达到 300 词得 20 分，关于我们页 30 分。</dd>
-                <dt>专业度</dt><dd>服务页达到 400 词得 35 分，文章达到 800 词得 25 分，答案前置 20 分。标题质量和信息密度各最多 10 分。</dd>
-                <dt>权威性</dt><dd>关于我们页 25 分，作者信息 20 分，奖项 20 分，认证 15 分，sameAs 实体关联 20 分，参考来源 10 分。</dd>
-                <dt>可信度</dt><dd>联系页 25 分。电话、邮箱、地址、发布日期和作者信息各 15 分。文内引用 10 分，更新记录 5 分。</dd>
-              </dl>
-            </details>
-          </article>
-          <article class="scoring-card" data-seo-dimension="on_page" data-weight="20" aria-labelledby="seo-on-page-title">
-            <header class="scoring-card-header">
-              <h3 id="seo-on-page-title">页面 SEO</h3>
-              <div class="seo-weight"><span>占总分</span><strong class="scoring-weight">20%</strong></div>
-            </header>
-            <table class="seo-score-table" aria-label="页面 SEO维度内配分">
-              <thead><tr><th scope="col">评分项目</th><th scope="col">维度内满分</th></tr></thead>
-              <tbody>
-                <tr><th scope="row">页面标题</th><td>25 分</td></tr>
-                <tr><th scope="row">页面描述</th><td>20 分</td></tr>
-                <tr><th scope="row">唯一 H1</th><td>20 分</td></tr>
-                <tr><th scope="row">图片 Alt 覆盖</th><td>15 分</td></tr>
-                <tr><th scope="row">链接语义</th><td>20 分</td></tr>
-              </tbody>
-              <tfoot><tr><th scope="row">维度合计</th><td>100 分</td></tr></tfoot>
-            </table>
-            <details class="reference-details seo-rule-details">
-              <summary>查看计分细则<span class="sr-only">（页面 SEO）</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron" /></svg></summary>
-              <p>每项满足条件得全部分值，其余得 0 分。标题和描述的长度另列在检查清单中。</p>
-              <dl>
-                <dt>页面标题</dt><dd>所有采样页均有 Title，得 25 分。</dd>
-                <dt>页面描述</dt><dd>所有采样页均有 Meta Description，得 20 分。</dd>
-                <dt>唯一 H1</dt><dd>每个采样页都恰有一个 H1，得 20 分。</dd>
-                <dt>图片 Alt 覆盖</dt><dd>每个采样页都至少有 80% 的图片带有非空 Alt 文本，得 15 分。没有图片的页面按覆盖达标处理。</dd>
-                <dt>链接语义</dt><dd>关键页的链接语义平均分达到 55 分，得 20 分。</dd>
-              </dl>
-            </details>
-          </article>
-          <article class="scoring-card" data-seo-dimension="schema" data-weight="10" aria-labelledby="seo-schema-title">
-            <header class="scoring-card-header">
-              <h3 id="seo-schema-title">结构化数据</h3>
-              <div class="seo-weight"><span>占总分</span><strong class="scoring-weight">10%</strong></div>
-            </header>
-            <table class="seo-score-table" aria-label="结构化数据维度内配分">
-              <thead><tr><th scope="col">评分项目</th><th scope="col">维度内满分</th></tr></thead>
-              <tbody>
-                <tr><th scope="row">基础标记</th><td>26 分</td></tr>
-                <tr><th scope="row">内容与业务类型</th><td>39 分</td></tr>
-                <tr><th scope="row">实体标识与关系</th><td>16 分</td></tr>
-                <tr><th scope="row">面包屑与日期</th><td>12 分</td></tr>
-                <tr><th scope="row">标记与正文一致性</th><td>7 分</td></tr>
-              </tbody>
-              <tfoot><tr><th scope="row">维度合计</th><td>100 分</td></tr></tfoot>
-            </table>
-            <details class="reference-details seo-rule-details">
-              <summary>查看计分细则<span class="sr-only">（结构化数据）</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron" /></svg></summary>
-              <p>按采集到的标记类型和信号累计积分。</p>
-              <dl>
-                <dt>基础标记</dt><dd>存在 JSON-LD 得 8 分，Organization 类型得 12 分，WebSite 类型得 6 分。</dd>
-                <dt>内容与业务类型</dt><dd>Service、Article、Product 各 9 分，FAQPage 7 分，DefinedTerm 5 分。每种类型计一次。</dd>
-                <dt>实体标识与关系</dt><dd>至少一个 sameAs 引用得 8 分。实体 ID 达到 2 个得 4 分，实体关系达到 3 条再得 4 分。</dd>
-                <dt>面包屑与日期</dt><dd>BreadcrumbList、发布日期和更新日期各 4 分。</dd>
-                <dt>标记与正文一致性</dt><dd>一致性评分达到 60 分得 7 分，达到 30 分且低于 60 分得 3 分，其余得 0 分。</dd>
-              </dl>
-            </details>
-          </article>
-          <article class="scoring-card" data-seo-dimension="performance" data-weight="10" aria-labelledby="seo-performance-title">
-            <header class="scoring-card-header">
-              <h3 id="seo-performance-title">性能体验</h3>
-              <div class="seo-weight"><span>占总分</span><strong class="scoring-weight">10%</strong></div>
-            </header>
-            <table class="seo-score-table" aria-label="性能体验维度内配分">
-              <thead><tr><th scope="col">评分项目</th><th scope="col">维度内满分</th></tr></thead>
-              <tbody>
-                <tr><th scope="row">响应时间档位分</th><td>45 分</td></tr>
-                <tr><th scope="row">渲染阻塞风险分</th><td>25 分</td></tr>
-                <tr><th scope="row">图片懒加载比例</th><td>15 分</td></tr>
-                <tr><th scope="row">采样页 HTML 体量</th><td>15 分</td></tr>
-              </tbody>
-              <tfoot><tr><th scope="row">维度合计</th><td>100 分</td></tr></tfoot>
-            </table>
-            <details class="reference-details seo-rule-details">
-              <summary>查看计分细则<span class="sr-only">（性能体验）</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron" /></svg></summary>
-              <p>按本次抓取的响应、资源和页面体量评分。</p>
-              <dl>
-                <dt>响应时间档位分</dt><dd>响应时间不超过 300 毫秒，原始分为 100 分。超过 300 至 800 毫秒为 78 分，超过 800 至 1,500 毫秒为 58 分，更慢为 35 分。原始分乘以 45 ÷ 100 计入本维度。</dd>
-                <dt>渲染阻塞风险分</dt><dd>从 100 分起，每个同步外部脚本扣 20 分，每个样式表扣 10 分，最低 0 分。按剩余分数折算，最多计 25 分。</dd>
-                <dt>图片懒加载比例</dt><dd>首页使用懒加载的图片数除以图片总数，再乘以 15 分。首页无图片时，该项计 0 分。</dd>
-                <dt>采样页 HTML 体量</dt><dd>所有采样页的 HTML 均不超过 250,000 个字符，得 15 分。有任一页面超过该阈值，得 8.25 分。</dd>
-              </dl>
-            </details>
-          </article>
-          <article class="scoring-card" data-seo-dimension="ai_search" data-weight="10" aria-labelledby="seo-ai-search-title">
-            <header class="scoring-card-header">
-              <h3 id="seo-ai-search-title">AI 搜索支持</h3>
-              <div class="seo-weight"><span>占总分</span><strong class="scoring-weight">10%</strong></div>
-            </header>
-            <table class="seo-score-table" aria-label="AI 搜索支持维度内配分">
-              <thead><tr><th scope="col">评分项目</th><th scope="col">维度内满分</th></tr></thead>
-              <tbody>
-                <tr><th scope="row">历史可见性支持分</th><td>55 分</td></tr>
-                <tr><th scope="row">品牌权威支持分</th><td>15 分</td></tr>
-                <tr><th scope="row">结构化数据分</th><td>10 分</td></tr>
-                <tr><th scope="row">答案前置信号</th><td>10 分</td></tr>
-                <tr><th scope="row">参考来源区信号</th><td>10 分</td></tr>
-              </tbody>
-              <tfoot><tr><th scope="row">维度合计</th><td>100 分</td></tr></tfoot>
-            </table>
-            <details class="reference-details seo-rule-details">
-              <summary>查看计分细则<span class="sr-only">（AI 搜索支持）</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron" /></svg></summary>
-              <p>本维度衡量站点支持 AI 搜索的条件。实际引用次数需另行监测。</p>
-              <dl>
-                <dt>历史可见性支持分</dt><dd>先按 100 分评估，爬虫放行最多 32 分，可引用结构最多 40 分，llms.txt 质量最多 12 分，基础品牌实体信息最多 16 分。再将结果折算到 55 分。</dd>
-                <dt>品牌权威支持分</dt><dd>外链质量、站内品牌提及、实体一致性和企业信息完整度等权计分。外链数据缺失时取其余三项的均值，再折算到 15 分。</dd>
-                <dt>结构化数据分</dt><dd>取结构化数据维度得分，除以 10。例如，结构化数据得 80 分，本项计 8 分。</dd>
-                <dt>答案前置信号</dt><dd>任一关键页在正文前部直接给出答案，得 10 分。其余情况得 4.5 分。</dd>
-                <dt>参考来源区信号</dt><dd>任一关键页设有参考来源区，得 10 分。其余情况得 4 分。</dd>
-              </dl>
-            </details>
-          </article>
+          {% endfor %}
         </div>
-        <p class="doc-note">本规则用于独立网站 SEO 审计（<code>task_type=site_seo_audit</code>）。总分读取 <code>result.seo.overall_score</code>。26 项检查清单用于定位具体问题。</p>
+        <details class="reference-details"><summary>辅助检查与人工复核（不计分）<svg class="icon" aria-hidden="true"><use href="#icon-chevron" /></svg></summary>
+          <ul class="scoring-rules">{% for item in seo_advisories %}
+            <li class="scoring-rule"><span class="scoring-rule-label">{{ item.title }}</span><p class="scoring-rule-note">{{ item.description }}</p></li>
+          {% endfor %}</ul>
+          <p class="doc-note">站点 SEO 接口接受可选的 <code>target_keywords</code>，按完整 URL 或路径提供目标词，如 <code>{"/de/solarbank/": ["AC Speicher"]}</code>。移动弹窗只记录首屏前三秒内的观测。</p>
+        </details>
+        <p class="doc-note">渲染对照、移动布局与弹窗检查需启用 <code>ALLOW_PLAYWRIGHT</code> 并安装 Chromium。移动端、桌面端真实体验检查需设置 <code>SEO_PSI_ENABLED=true</code> 或提供 <code>PAGESPEED_API_KEY</code>；目标 URL 缺少 CrUX 样本时标为待核验。</p>
       </section>
 
       <section class="doc-section scoring-section" id="geo-scoring" data-doc-section aria-labelledby="geo-scoring-title">
@@ -610,11 +465,11 @@
         <h2 id="data-sources-title">数据来源与运行机制</h2>
         <h3 class="subheading">汇总层维度业务落成：SEO、GEO与SGEO任务的运行机制</h3>
         <ul><li>GEO与SGEO不请求Semrush。SGEO只采集一批页面证据，复用共用检查的观察结果，并补充移动视口、页面体量、图片策略、多语言和描述检查；不再并行运行两套完整评分。</li>
-<li>外链质量属于SEO/外部权威支持数据：现有SEO通过品牌权威支持分间接使用外链；OG/Twitter卡片在SEO技术支持分中使用，不是新版GEO一级维度，也不进入GEO总分。安全响应头保留技术检查，实际阻断访问的问题计入GEO可达性。</li>
+<li>外链质量、第三方品牌资料和社交卡片属于辅助诊断。安全响应头保留技术检查，实际阻断访问的问题计入GEO可达性。</li>
 <li>Content-Signal / LLM-Policy 解析后展示在证据与辅助面板中（仅在显式误设 <code>search=no</code> 或 <code>ai-input=no</code> 时告警/扣分）；训练授权、外链、社交卡片、一般安全头、平台推测分均不进入GEO总分。Schema按页面类型检查适用性、实体关联与可见内容一致，不累计非标准类型。</li>
 <li>实际收录、真实AI引用、品牌提及、流量与转化作为Observation独立展示；不因缺少这些站外观测扣站内GEO分。</li>
-<li>SEO 使用 seo-audit-v2 整数权重。历史 SEO 报告使用生成时的评分版本。GEO 使用 onsite-geo-v3，SGEO 使用 onsite-sgeo-v2。比较历次得分时请使用相同版本。</li>
-<li>结果缓存按任务类型、评分版本、页面数量、语言、审计模式及GEO渲染开关隔离；force_refresh=true绕过结果和站点快照缓存。渲染需ALLOW_PLAYWRIGHT=true及Chromium；启用后会增加浏览器测量耗时。</li>
+<li>SEO 使用 {{ seo_version }} 评分规则。历史 SEO 报告使用生成时的评分版本。GEO 使用 onsite-geo-v3，SGEO 使用 onsite-sgeo-v2。比较历次得分时请使用相同版本。</li>
+<li>结果缓存按任务类型、评分版本、页面数量、语言和审计模式隔离；站点 SEO 缓存还区分渲染、PSI 和目标关键词配置；force_refresh=true绕过结果和站点快照缓存。渲染需ALLOW_PLAYWRIGHT=true及Chromium；启用后会增加浏览器测量耗时。</li>
 <li>premium在SEO/内容审计中沿用AI增强；GEO与SGEO分值始终规则驱动，llm_enhanced=false，不以模型推断填补未知事实。</li>
 <li>历史/audit/full及五模块仍输出geo-audit-v3，兼容旧接入；旧版引用概率与AI认知百分比属于规则推算，不是观测数据，新任务不输出。</li></ul>
       </section>

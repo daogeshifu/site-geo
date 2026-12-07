@@ -10,6 +10,7 @@ from app.services.discovery.discovery import DiscoveryService
 from app.services.reporting.observation import ObservationService
 from app.services.audit.platform import PlatformService
 from app.services.audit.schema import SchemaService
+from app.models.requests import SeoAuditRequest
 from app.services.audit.seo import SeoAuditService
 from app.services.audit.geo import GeoAuditService
 from app.services.audit.summarizer import SummarizerService
@@ -201,7 +202,7 @@ async def audit_full(request: FullAuditRequest) -> dict:
 
 
 @router.post("/audit/seo")
-async def audit_seo(request: FullAuditRequest) -> dict:
+async def audit_seo(request: SeoAuditRequest) -> dict:
     """Run the full-site SEO audit."""
     discovery = request.discovery
     if discovery is None:
@@ -214,6 +215,7 @@ async def audit_seo(request: FullAuditRequest) -> dict:
     result = await seo_service.audit(
         request.url,
         discovery,
+        target_keywords=request.target_keywords,
         mode=request.mode,
         llm_config=request.llm,
         feedback_lang=request.feedback_lang,

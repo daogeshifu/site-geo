@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -24,6 +24,11 @@ TargetLocale = Literal["en", "de", "nl", "fr", "zh", "es", "ar", "tr"]
 TaskType = Literal["site_geo_only_audit", "site_geo_audit", "site_content_audit", "site_seo_audit"]
 # 目前仅支持 OpenRouter 作为 LLM 提供商
 LLMProvider = Literal["openrouter"]
+
+
+KeywordMap = Annotated[dict[Annotated[str, Field(min_length=1, max_length=2048)],
+                            Annotated[list[Annotated[str, Field(min_length=1, max_length=120)]], Field(max_length=30)]],
+                       Field(max_length=500)]
 
 
 class LLMConfig(BaseModel):
@@ -90,6 +95,10 @@ class FullAuditRequest(UrlRequest):
     """全量审计请求（5 个模块并行），可携带预先完成的 discovery 结果"""
 
     discovery: DiscoveryResult | None = None
+
+
+class SeoAuditRequest(FullAuditRequest):
+    target_keywords: KeywordMap = Field(default_factory=dict)
 
 
 class SummarizeRequest(UrlRequest):

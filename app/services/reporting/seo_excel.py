@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 import xlsxwriter
 
 from app.core.exceptions import AppError
+from app.services.audit.seo_rules import DIMENSION_NAMES
 from app.services.reporting.site_pages import task_site_pages
 
 
@@ -30,6 +31,23 @@ CATEGORY_LABELS = {
 }
 DIFFICULTY_LABELS = {"low": "低", "medium": "中", "high": "高"}
 STATUS_LABELS = {"todo": "待处理", "in_progress": "处理中", "done": "已完成"}
+RULE_STATUS_LABELS = {
+    "pass": "通过",
+    "partial": "部分达标",
+    "fail": "未通过",
+    "unknown": "待核验",
+    "incomplete": "部分待核验",
+    "na": "不适用",
+    "review": "人工复核",
+    "needs_input": "需提供目标词",
+}
+INDEXABILITY_LABELS = {
+    "eligible": "可收录",
+    "alternate": "规范替代",
+    "blocked": "已阻断",
+    "unknown": "待核验",
+    "na": "不适用",
+}
 PAGE_TYPE_LABELS = {
     "homepage": "首页", "about": "关于页", "service": "服务页", "product": "产品页",
     "article": "文章页", "blog": "博客页", "case_study": "案例页", "page": "页面",
@@ -61,6 +79,32 @@ def _local_datetime(value):
         return parsed
     except (TypeError, ValueError):
         return None
+
+
+def _format_indexability(value) -> str:
+    if not isinstance(value, dict) or not value.get("status"):
+        return "未记录"
+    label = INDEXABILITY_LABELS.get(value["status"], str(value["status"]))
+    detail = value.get("preferred_url") or ", ".join(value.get("reasons") or [])
+    return f"{label}（{detail}）" if detail else label
+
+
+def _format_rule_evidence(row: dict) -> str:
+    items = row.get("evidence") or []
+    if not items:
+        return _text(row.get("note"), "-")
+    parts = []
+    for item in items[:4]:
+        if not isinstance(item, dict):
+            continue
+        url = item.get("url") or item.get("profile") or ""
+        reason = item.get("reason") or item.get("restriction") or item.get("probe") or item.get("signal") or ""
+        val = item.get("value")
+        tag = f"value={val:g}" if isinstance(val, (int, float)) else ("N/A" if item.get("na") else "待核验" if "value" in item else "")
+        snippet = " ".join(part for part in (url, f"[{reason}]" if reason else "", tag) if part)
+        if snippet:
+            parts.append(snippet)
+    return "；".join(parts) or _text(row.get("note"), "-")
 
 
 def _safe_filename(task) -> str:
@@ -164,7 +208,7 @@ def build_seo_excel_export(task) -> tuple[bytes, str]:
     issue_last_row = max(5, 4 + len(issues))
     issue_sheet.autofilter(4, 0, issue_last_row, len(issue_headers) - 1)
 
-    link_headers = ["序号", "页面类型", "页面标题", "URL", "内容字数", "状态码", "抓取时间", "响应耗时（ms）", "最终 URL", "发现来源"]
+    link_headers = ["序号", "页面类型", "页面标题", "URL", "内容字数", "状态码", "抓取时间", "响应耗时（ms）", "最终 URL", "发现来源", "收录资格"]
     link_sheet = workbook.add_worksheet("链接清单")
     link_sheet.set_tab_color("#6FA99D")
     _write_sheet_header(link_sheet, "站点链接清单", context, link_headers, formats)
@@ -177,6 +221,7 @@ def build_seo_excel_export(task) -> tuple[bytes, str]:
     link_sheet.set_column("H:H", 15)
     link_sheet.set_column("I:I", 48)
     link_sheet.set_column("J:J", 15)
+    link_sheet.set_column("K:K", 26)
     for row_index, page in enumerate(pages, start=5):
         fetched_at = _local_datetime(page.get("fetched_at"))
         status_code = page.get("status_code") if page.get("status_code") else "未采样"
@@ -192,6 +237,7 @@ def build_seo_excel_export(task) -> tuple[bytes, str]:
             page.get("response_time_ms") if page.get("response_time_ms") is not None else "未记录",
             _text(page.get("final_url"), "未记录"),
             SOURCE_LABELS.get(page.get("discovery_source"), _text(page.get("discovery_source"), "未记录")),
+            _format_indexability(page.get("indexability")),
         ]
         link_sheet.set_row(row_index, 36)
         for col, value in enumerate(values):
@@ -202,6 +248,61 @@ def build_seo_excel_export(task) -> tuple[bytes, str]:
                 link_sheet.write(row_index, col, value, cell_format)
     link_last_row = max(5, 4 + len(pages))
     link_sheet.autofilter(4, 0, link_last_row, len(link_headers) - 1)
+
+    rule_scores = seo.get("rule_scores") or {}
+    advisories = seo.get("advisories") or []
+    if rule_scores or advisories:
+        score_range = seo.get("score_range") or {}
+        version = _text(seo.get("scoring_version"), "-")
+        if "min" in score_range and "max" in score_range:
+            score_text = (f"{score_range['min']}–{score_range['max']}/100（含待核验项）"
+                          if score_range.get("provisional") else f"{score_range['min']}/100")
+        else:
+            score_text = f"{_text(seo.get('overall_score'), '-')}/100"
+        rule_context = f"{context}    评分版本：{version}    总分：{score_text}"
+        rule_headers = ["维度", "检查细项", "得分", "基础满分", "状态", "已测 / 适用", "证据 / 核验说明"]
+        rule_sheet = workbook.add_worksheet("评分细则")
+        rule_sheet.set_tab_color("#287D72")
+        _write_sheet_header(rule_sheet, "SEO 评分细则与辅助复核", rule_context, rule_headers, formats)
+        rule_sheet.set_column("A:A", 18)
+        rule_sheet.set_column("B:B", 24)
+        rule_sheet.set_column("C:D", 11)
+        rule_sheet.set_column("E:F", 13)
+        rule_sheet.set_column("G:G", 56)
+        row_index = 5
+        for dim_key, rows in rule_scores.items():
+            dim_label = DIMENSION_NAMES.get(dim_key, dim_key)
+            for row in rows:
+                values = [
+                    dim_label,
+                    _text(row.get("title"), _text(row.get("key"), "-")),
+                    row.get("earned", 0),
+                    row.get("max_points", 0),
+                    RULE_STATUS_LABELS.get(row.get("status"), _text(row.get("status"), "-")),
+                    f"{row.get('measured', 0)} / {row.get('applicable', 0)}",
+                    _format_rule_evidence(row),
+                ]
+                rule_sheet.set_row(row_index, 40)
+                for col, value in enumerate(values):
+                    cell_format = formats["center"] if col in {2, 3, 4, 5} else formats["text"]
+                    rule_sheet.write(row_index, col, value, cell_format)
+                row_index += 1
+        for item in advisories:
+            values = [
+                "辅助复核（不计分）",
+                _text(item.get("title"), _text(item.get("key"), "-")),
+                "-",
+                0,
+                RULE_STATUS_LABELS.get(item.get("status"), _text(item.get("status"), "-")),
+                len(item.get("evidence") or []),
+                _format_rule_evidence(item),
+            ]
+            rule_sheet.set_row(row_index, 40)
+            for col, value in enumerate(values):
+                cell_format = formats["center"] if col in {2, 3, 4, 5} else formats["text"]
+                rule_sheet.write(row_index, col, value, cell_format)
+            row_index += 1
+        rule_sheet.autofilter(4, 0, max(5, row_index - 1), len(rule_headers) - 1)
 
     workbook.close()
     return output.getvalue(), _safe_filename(task)

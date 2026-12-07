@@ -53,6 +53,8 @@ class Settings:
     log_level: str = os.getenv("LOG_LEVEL", "INFO").upper()
 
     # HTTP 请求参数
+    seo_psi_enabled: bool = _get_bool("SEO_PSI_ENABLED", False)
+    pagespeed_api_key: str = os.getenv("PAGESPEED_API_KEY", "").strip()
     request_timeout_seconds: float = _get_float("REQUEST_TIMEOUT_SECONDS", 15.0)
     request_retries: int = _get_int("REQUEST_RETRIES", 3)
 

@@ -45,6 +45,7 @@ class CacheService:
         target_locale: str | None = None,
         audit_scope: str = "site",
         country: str | None = None,
+        target_keywords: dict[str, list[str]] | None = None,
     ) -> tuple[str, str, str]:
         """生成缓存键，返回 (sha256_digest, normalized_url, domain)
 
@@ -65,7 +66,9 @@ class CacheService:
         # Also invalidate reports whose navigation cleanup deleted core content.
         task_schema_version = "v1"
         if task_type == "site_seo_audit":
-            task_schema_version = SEO_SCORING_VERSION
+            keywords = json.dumps(target_keywords or {}, sort_keys=True, ensure_ascii=False)
+            task_schema_version = (f"{SEO_SCORING_VERSION}|render={int(settings.allow_playwright)}"
+                                   f"|psi={int(bool(settings.seo_psi_enabled or settings.pagespeed_api_key))}|keywords={keywords}")
         elif task_type in {"site_geo_only_audit", "site_geo_audit"}:
             task_schema_version = f"{SGEO_SCORING_VERSION + '-source-' if task_type == 'site_geo_audit' else ''}{GEO_SCORING_VERSION}-extraction-v2-render-{int(settings.allow_playwright)}"
         raw_key = (

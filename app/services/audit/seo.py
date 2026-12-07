@@ -25,6 +25,9 @@ from app.models.audit import (
 from app.models.requests import LLMConfig
 from app.services.audit.base import AuditBaseService
 from app.services.audit.content import ContentService
+from app.services.audit.seo_evaluation import Page, UTILITY_PATH, index_directives, indexability, evaluate
+from app.services.audit.seo_measurements import linked_targets, measure_pages
+from app.services.audit.seo_rules import WEIGHT_PERCENT as SEO_WEIGHTS
 from app.services.audit.schema import SchemaService
 from app.services.audit.scoring import ScoringService
 from app.services.audit.technical import TechnicalService
@@ -38,14 +41,7 @@ from app.utils.url_utils import normalize_url
 class SeoAuditService(AuditBaseService):
     """Google SEO audit service built on top of the shared discovery snapshot."""
 
-    WEIGHT_PERCENT = {
-        "technical": 25,
-        "content_quality": 25,
-        "on_page": 20,
-        "schema": 10,
-        "performance": 10,
-        "ai_search": 10,
-    }
+    WEIGHT_PERCENT = SEO_WEIGHTS
 
     def __init__(self, discovery_service=None) -> None:
         super().__init__(discovery_service)
@@ -57,21 +53,6 @@ class SeoAuditService(AuditBaseService):
 
     def _t(self, feedback_lang: str, zh_text: str, en_text: str) -> str:
         return zh_text if feedback_lang == "zh" else en_text
-
-    def _weighted_score(self, scores: dict[str, int]) -> tuple[int, dict[str, Any]]:
-        weighted_scores: dict[str, Any] = {}
-        total = 0
-        for key, percent in self.WEIGHT_PERCENT.items():
-            raw_score = self.scoring.clamp_score(scores.get(key, 0))
-            points = raw_score * percent
-            total += points
-            weighted_scores[key] = {
-                "raw_score": raw_score,
-                "raw_weight": percent / 100,
-                "normalized_weight": percent / 100,
-                "weighted_value": points / 100,
-            }
-        return self.scoring.clamp_score(total / 100), weighted_scores
 
     def _sample_urls(self, discovery, max_pages: int) -> list[tuple[str, str]]:
         seen: set[str] = set()
@@ -93,14 +74,6 @@ class SeoAuditService(AuditBaseService):
         for url in discovery.sitemap.discovered_urls[:max_pages]:
             add("sitemap", url)
         return sampled[:max_pages]
-
-    def _extract_meta_robots(self, soup: BeautifulSoup) -> str:
-        values = []
-        for tag in soup.find_all("meta", attrs={"name": re.compile(r"^robots$", re.I)}):
-            content = (tag.get("content") or "").strip()
-            if content:
-                values.append(content.lower())
-        return ", ".join(values)
 
     def _detect_analytics(self, soup: BeautifulSoup, html: str) -> dict[str, bool]:
         lowered = (html or "").lower()
@@ -139,7 +112,8 @@ class SeoAuditService(AuditBaseService):
         soup = BeautifulSoup(item.html or "", "lxml")
         images = parsed["images"]
         count = len(images)
-        meta_robots = self._extract_meta_robots(soup)
+        headers = {k.lower(): str(v) for k, v in item.response_headers.items()}
+        directives = index_directives(soup, headers.get("x-robots-tag", ""))
         metadata = item.metadata()
         # Keep transport failures visible in SEO's existing HTTP error check.
         metadata["status_code"] = item.status_code if item.status_code is not None else 599
@@ -153,7 +127,7 @@ class SeoAuditService(AuditBaseService):
             word_count=parsed["word_count"], html_length=parsed["html_length"], image_count=count,
             alt_coverage_ratio=sum(bool((i.get("alt") or "").strip()) for i in images) / count if count else 1,
             lazyload_ratio=sum((i.get("loading") or "").lower() == "lazy" for i in images) / count if count else 1,
-            noindex_detected="noindex" in (meta_robots + " " + item.response_headers.get("x-robots-tag", "")).lower(),
+            noindex_detected=bool({"noindex", "none"} & directives),
             nofollow_internal_links=self._nofollow_internal_links(soup, item.final_url),
             open_graph_present=bool(parsed["open_graph"]), twitter_card_present=bool(parsed["twitter_cards"]),
         )
@@ -162,7 +136,16 @@ class SeoAuditService(AuditBaseService):
         evidence = page_evidence if page_evidence is not None else await collect_page_evidence(discovery, max_pages)
         return [self._sample_from_evidence(item, discovery) for item in evidence[:max_pages]]
 
-    async def _probe_variants(self, final_url: str) -> dict[str, bool]:
+    @staticmethod
+    def _variant_value(variants: dict[str, Any], key: str) -> float | None:
+        raw = variants.get(key)
+        if isinstance(raw, dict):
+            raw = raw.get("value")
+        if raw is None:
+            return None
+        return float(raw)
+
+    async def _probe_variants(self, final_url: str) -> dict[str, dict[str, Any]]:
         parsed = urlparse(final_url)
         host = parsed.netloc
         scheme = parsed.scheme or "https"
@@ -174,7 +157,7 @@ class SeoAuditService(AuditBaseService):
             "non_www_to_preferred": f"{scheme}://{bare_host}/",
             "www_to_preferred": f"{scheme}://{www_host}/",
         }
-        results = {key: True for key in candidates}
+        results: dict[str, dict[str, Any]] = {}
         async with httpx.AsyncClient(
             timeout=httpx.Timeout(settings.request_timeout_seconds),
             follow_redirects=True,
@@ -184,10 +167,23 @@ class SeoAuditService(AuditBaseService):
                 try:
                     response = await fetch_url(candidate, client=client)
                 except Exception:
-                    results[key] = False
+                    results[key] = {"value": None, "reason": "probe_unavailable"}
                     continue
-                normalized_final = normalize_url(response.final_url)
-                results[key] = normalized_final.startswith(normalize_url(f"{scheme}://{preferred_host}/"))
+                final = urlparse(normalize_url(response.final_url))
+                landed = (final.scheme == "https" and final.netloc == preferred_host
+                          and 200 <= response.status_code < 300)
+                chain = list(getattr(response, "redirect_chain", None) or [])
+                codes = [hop.get("status_code") for hop in chain]
+                same_url = normalize_url(candidate) == normalize_url(response.final_url)
+                permanent_ok = same_url or (len(chain) <= 1 and all(code in {301, 308} for code in codes))
+                value = 1.0 if (landed and permanent_ok) else 0.5 if landed else 0.0
+                results[key] = {
+                    "value": value,
+                    "final_url": response.final_url,
+                    "status_code": response.status_code,
+                    "redirect_codes": codes,
+                    "hops": len(chain),
+                }
         return results
 
     def _build_checks(
@@ -201,7 +197,7 @@ class SeoAuditService(AuditBaseService):
         visibility,
         samples: list[SeoSamplePageResult],
         homepage_analytics: dict[str, bool],
-        variant_results: dict[str, bool],
+        variant_results: dict[str, bool | None],
     ) -> list[dict[str, Any]]:
         sample_count = len(samples) or 1
         error_pages = [page for page in samples if page.status_code >= 400]
@@ -217,7 +213,7 @@ class SeoAuditService(AuditBaseService):
         heading_issues = [page for page in samples if page.h1_count != 1]
         lang_issues = [page for page in samples if not page.lang]
         alt_issues = [page for page in samples if page.alt_coverage_ratio < 0.8]
-        noindex_pages = [page for page in samples if page.noindex_detected]
+        noindex_pages = [page for page in samples if page.noindex_detected and not UTILITY_PATH.search(urlparse(page.url).path)]
         oversized_html = [page for page in samples if page.html_length > 250000]
         internal_nofollow = [page for page in samples if page.nofollow_internal_links > 0]
         url_structure_issues = [
@@ -270,13 +266,20 @@ class SeoAuditService(AuditBaseService):
                 "category": "Measurement",
                 "check": self._t(feedback_lang, "GA4 / GSC 部署可识别", "GA4 / GSC deployment is detectable"),
                 "passed": homepage_analytics["ga4"] and homepage_analytics["gsc_verification"],
-                "summary": self._t(feedback_lang, "首页可识别到 GA4 与 GSC 验证信号。", "Homepage shows detectable GA4 and GSC verification signals."),
-                "failure": self._t(feedback_lang, "未同时识别到 GA4 与 GSC 验证信号。", "GA4 and GSC verification were not both detected."),
+                "status": None if (homepage_analytics["ga4"] and homepage_analytics["gsc_verification"]) else "unknown",
+                "summary": self._t(
+                    feedback_lang,
+                    "首页可识别到 GA4 与 GSC 验证信号。" if (homepage_analytics["ga4"] and homepage_analytics["gsc_verification"])
+                    else "未在源码中同时识别到 GA4 与 GSC 验证信号，需补查（可能经由 GTM/服务端埋点或 DNS 验证）。",
+                    "Homepage shows detectable GA4 and GSC verification signals." if (homepage_analytics["ga4"] and homepage_analytics["gsc_verification"])
+                    else "GA4 and GSC signals were not both detected in HTML; verify GTM/server-side tracking or DNS verification manually.",
+                ),
+                "failure": self._t(feedback_lang, "未同时识别到 GA4 与 GSC 验证信号，需补查。", "GA4 and GSC verification were not both detected."),
                 "evidence": self._t(feedback_lang, "Homepage HTML scripts/meta", "Homepage HTML scripts/meta"),
                 "impact": self._t(feedback_lang, "影响测量闭环与后续 SEO 追踪。", "Weakens measurement coverage and ongoing SEO validation."),
                 "severity": "medium",
                 "priority": "P1",
-                "recommendation": self._t(feedback_lang, "补齐 GA4 与 GSC 验证，并确认转化事件映射。", "Install GA4 and GSC verification and confirm conversion event mapping."),
+                "recommendation": self._t(feedback_lang, "核验 GA4、GSC 验证（含 DNS/GTM）及关键转化事件映射。", "Verify GA4, GSC (including DNS/GTM), and conversion event mapping."),
                 "effort": self._t(feedback_lang, "1-3 hours", "1-3 hours"),
                 "difficulty": "low",
                 "owner": "Marketing Ops",
@@ -284,15 +287,15 @@ class SeoAuditService(AuditBaseService):
             {
                 "id": "CHK-004",
                 "category": "Technical SEO",
-                "check": self._t(feedback_lang, "HTTPS 全站启用，HTTP 自动 301 到 HTTPS", "HTTPS is enforced with HTTP redirected to HTTPS"),
-                "passed": technical.checks.get("https") and variant_results.get("http_to_https", False),
-                "summary": self._t(feedback_lang, "站点已使用 HTTPS 并对 HTTP 变体做统一跳转。", "The site enforces HTTPS and normalizes HTTP variants."),
-                "failure": self._t(feedback_lang, "HTTPS 未完全统一，或 HTTP 变体未可靠跳转。", "HTTPS is not fully normalized or HTTP variants do not redirect reliably."),
+                "check": self._t(feedback_lang, "HTTPS 全站启用，HTTP 自动 301 到 HTTPS", "HTTPS is enforced with HTTP 301 redirected to HTTPS"),
+                "passed": bool(technical.checks.get("https")) and self._variant_value(variant_results, "http_to_https") == 1.0,
+                "summary": self._t(feedback_lang, "站点已使用 HTTPS 并通过 301 统一跳转 HTTP 变体。", "The site enforces HTTPS and normalizes HTTP variants with 301 redirects."),
+                "failure": self._t(feedback_lang, "HTTPS 未完全统一、非 301 跳转或存在混合内容。", "HTTPS is not fully normalized, uses non-301 redirects, or exposes mixed content."),
                 "evidence": discovery.final_url,
                 "impact": self._t(feedback_lang, "削弱规范化与用户信任，可能造成重复 URL。", "Can fragment canonical signals and reduce user trust."),
                 "severity": "critical",
                 "priority": "P0",
-                "recommendation": self._t(feedback_lang, "配置 301 到首选 HTTPS 主域，并同步 canonical / sitemap。", "301 redirect all variants to the preferred HTTPS host and align canonical/sitemap signals."),
+                "recommendation": self._t(feedback_lang, "配置 301 到首选 HTTPS 主域，清理混合内容并同步 canonical / sitemap。", "301 redirect all variants to the preferred HTTPS host, fix mixed content, and align canonical/sitemap signals."),
                 "effort": self._t(feedback_lang, "2-6 hours", "2-6 hours"),
                 "difficulty": "medium",
                 "owner": "Engineering",
@@ -301,9 +304,10 @@ class SeoAuditService(AuditBaseService):
                 "id": "CHK-005",
                 "category": "Technical SEO",
                 "check": self._t(feedback_lang, "www / 非 www 统一到首选域", "www / non-www variants resolve to the preferred host"),
-                "passed": variant_results.get("non_www_to_preferred", False) and variant_results.get("www_to_preferred", False),
-                "summary": self._t(feedback_lang, "主域变体已统一到首选 hostname。", "Host variants resolve to the preferred hostname."),
-                "failure": self._t(feedback_lang, "www 与非 www 之间仍存在分裂或重定向不稳定。", "www and non-www variants are still split or unstable."),
+                "passed": (self._variant_value(variant_results, "non_www_to_preferred") == 1.0
+                           and self._variant_value(variant_results, "www_to_preferred") == 1.0),
+                "summary": self._t(feedback_lang, "主域变体已通过 301 统一到首选 hostname。", "Host variants resolve to the preferred hostname via 301 redirects."),
+                "failure": self._t(feedback_lang, "www 与非 www 之间仍存在分裂、非 301 跳转或重定向链。", "www and non-www variants are split, use non-301 redirects, or chain redirects."),
                 "evidence": discovery.site_root_url,
                 "impact": self._t(feedback_lang, "可能造成链路权重分散与收录重复。", "Can split link equity and create duplicate indexing signals."),
                 "severity": "high",
@@ -657,7 +661,7 @@ class SeoAuditService(AuditBaseService):
             },
         ]
         for item in checks:
-            if item.get("status") == "na":
+            if item.get("status") in {"na", "unknown"}:
                 continue
             item["status"] = "pass" if item["passed"] else "fail"
         return checks
@@ -720,7 +724,7 @@ class SeoAuditService(AuditBaseService):
                 "highlights": technical.strengths[:2],
             },
             "ai_search": {
-                "label": self._t(feedback_lang, "AI 搜索 / GEO", "AI Search / GEO"),
+                "label": self._t(feedback_lang, "AI 搜索支持", "AI Search Support"),
                 "summary": self._t(feedback_lang, "AI 可抓取性、实体清晰度与可引用内容结构。", "AI crawlability, entity clarity, and citation-ready content structure."),
                 "highlights": visibility.strengths[:3],
             },
@@ -741,6 +745,77 @@ class SeoAuditService(AuditBaseService):
             )
         return cards
 
+    def _apply_scored_checks(self, checks, rule_scores, variants, lang):
+        # The coverage checklist also drives the remediation backlog and Excel export.
+        # Synchronize every checklist item backed by v3 rule_scores to keep one source of truth.
+        groups = {
+            "CHK-001": ("robots",), "CHK-002": ("sitemap",), "CHK-008": ("http",),
+            "CHK-009": ("mobile",), "CHK-011": ("hreflang",), "CHK-012": ("index",),
+            "CHK-013": ("render",), "CHK-014": ("title",), "CHK-015": ("description",),
+            "CHK-016": ("h1",), "CHK-017": ("canonical",), "CHK-018": ("lang",),
+            "CHK-019": ("alt",), "CHK-020": ("links",), "CHK-021": ("size",),
+            "CHK-022": ("image_load",), "CHK-023": ("depth", "unique"),
+            "CHK-025": ("answer", "citations"), "CHK-026": ("ai_fetch",),
+        }
+        rules = {r["key"]: r for rows in rule_scores.values() for r in rows}
+        transport_evidence = (rules.get("transport") or {}).get("evidence") or []
+
+        def is_failure(check_id: str, item: dict[str, Any]) -> bool:
+            if item.get("na") or item.get("value") is None:
+                return False
+            val = item["value"]
+            if check_id == "CHK-019":
+                return val < 0.8 or bool(item.get("missing_link_image_alt"))
+            if check_id == "CHK-020":
+                if item.get("signal") == "anchor_context":
+                    return val < 0.55
+                return val < 1.0
+            if check_id == "CHK-022":
+                return val < 0.5 or bool(item.get("hero_lazy_misused"))
+            if check_id == "CHK-025":
+                return val < 0.5
+            return val < 1.0
+
+        for check in checks:
+            keys = groups.get(check["id"])
+            if not keys:
+                probes = {"CHK-004": ["http_to_https"], "CHK-005": ["non_www_to_preferred", "www_to_preferred"]}.get(check["id"])
+                if probes:
+                    probe_vals = [self._variant_value(variants, k) for k in probes]
+                    mixed_fails = [item for item in transport_evidence if item.get("probe") == "mixed_content" and item.get("value") == 0]
+                    if check["id"] == "CHK-004" and mixed_fails:
+                        check["status"] = "fail"
+                        check["evidence"] = ", ".join(dict.fromkeys(item["url"] for item in mixed_fails))[:1500]
+                    elif any(v is None for v in probe_vals) and not any(v is not None and v < 1.0 for v in probe_vals):
+                        check.update(status="unknown", summary=self._t(lang, "域名变体尚待核验。", "Domain variants require verification."))
+                continue
+            rows = [rules[key] for key in keys if key in rules]
+            if not rows:
+                continue
+            evidence = [item for row in rows for item in row["evidence"] if not item.get("na")]
+            failures = [item for item in evidence if is_failure(check["id"], item)]
+            titles = " / ".join(row["title"] for row in rows)
+            check["check"] = titles
+            if failures:
+                check["status"] = "fail"
+                check["failure"] = self._t(lang, f"{titles}：已发现未达标样本。", f"{titles}: sampled evidence shows a gap.")
+                check["evidence"] = ", ".join(dict.fromkeys(item["url"] for item in failures))[:1500]
+            elif any(row["status"] in {"unknown", "incomplete"} for row in rows):
+                check["status"] = "unknown"
+                check["summary"] = self._t(lang, f"{titles}：仍缺少核验证据。", f"{titles}: evidence is incomplete.")
+                check["evidence"] = ", ".join(dict.fromkeys(item["url"] for item in evidence if item["value"] is None))[:1500]
+            elif all(row["status"] == "na" for row in rows):
+                check["status"] = "na"
+                check["summary"] = self._t(lang, f"{titles}：本次样本不适用。", f"{titles}: not applicable to this sample.")
+                check["evidence"] = ""
+            else:
+                check["status"] = "pass"
+                check["summary"] = self._t(lang, f"{titles}：适用样本均已通过。", f"{titles}: applicable samples passed.")
+                check["evidence"] = ", ".join(dict.fromkeys(item["url"] for item in evidence))[:1500]
+            if check["id"] == "CHK-023":
+                check["recommendation"] = self._t(lang, "为薄内容页补充独立信息，核对同模板重复页面的规范网址。",
+                                                  "Add original information to thin pages and review canonicals on duplicate templates.")
+
     def _coverage_results(self, checks: list[dict[str, Any]]) -> list[SeoCheckResult]:
         return [
             SeoCheckResult(
@@ -749,7 +824,7 @@ class SeoAuditService(AuditBaseService):
                 check=item["check"],
                 scope=item.get("scope", "sitewide"),
                 status=item["status"],
-                summary=item["summary"] if item["status"] == "pass" else item["failure"],
+                summary=item["failure"] if item["status"] == "fail" else item["summary"],
                 evidence=item["evidence"],
                 seo_impact=item["impact"],
                 severity=item["severity"],
@@ -847,6 +922,7 @@ class SeoAuditService(AuditBaseService):
         target_locale: str | None = None,
         max_pages: int = 12,
         page_evidence: list[PageEvidence] | None = None,
+        target_keywords: dict[str, list[str]] | None = None,
     ) -> SeoAuditResult:
         started_at = time.perf_counter()
         resolved = await self.ensure_discovery(
@@ -864,6 +940,7 @@ class SeoAuditService(AuditBaseService):
             self.visibility_service.audit(url, resolved, mode=mode, llm_config=llm_config, feedback_lang=feedback_lang, target_locale=target_locale),
         )
 
+        live = page_evidence is None
         if page_evidence is None:
             page_evidence = await collect_page_evidence(resolved, max_pages)
         samples, variant_results = await asyncio.gather(
@@ -875,54 +952,22 @@ class SeoAuditService(AuditBaseService):
         homepage_soup = BeautifulSoup(homepage_html, "lxml")
         homepage_analytics = self._detect_analytics(homepage_soup, homepage_html)
 
-        on_page_score = self.scoring.clamp_score(
-            (
-                25 if all(page.title for page in samples or [SeoSamplePageResult(url=url, title="x")]) else 0
-            )
-            + (
-                20 if all(page.meta_description for page in samples or [SeoSamplePageResult(url=url, meta_description="x")]) else 0
-            )
-            + (20 if all(page.h1_count == 1 for page in samples or [SeoSamplePageResult(url=url, h1_count=1)]) else 0)
-            + (15 if not any(page.alt_coverage_ratio < 0.8 for page in samples) else 0)
-            + (20 if content.findings.get("average_link_context_score", 0) >= 55 else 0)
+        pages = [Page(item) for item in page_evidence[:max_pages]]
+        for sample, page in zip(samples, pages):
+            sample.indexability = indexability(page, resolved)
+        representatives = {}
+        for page in pages:
+            if not UTILITY_PATH.search(urlparse(page.item.url).path):
+                if page.kind not in representatives or (page.readable and not representatives[page.kind].readable):
+                    representatives[page.kind] = page
+        measured = await measure_pages([p.item for p in representatives.values()], resolved, live=live)
+        targets = await linked_targets(pages, resolved) if live else []
+        rule_scores, weighted_scores, score_range, advisories = evaluate(
+            pages, measured, resolved, technical, content, schema_result, variant_results,
+            target_keywords or {}, feedback_lang, targets,
         )
-        performance_score = self.scoring.clamp_score(
-            technical.findings.get("response_time_ms", 3000) <= 300 and 100
-            or technical.findings.get("response_time_ms", 3000) <= 800 and 78
-            or technical.findings.get("response_time_ms", 3000) <= 1500 and 58
-            or 35
-        )
-        performance_score = self.scoring.clamp_score(
-            performance_score * 0.45
-            + technical.render_blocking_risk.get("score", 0) * 0.25
-            + technical.checks.get("image_optimization", {}).get("lazyload_ratio", 0) * 100 * 0.15
-            + (100 if not any(page.html_length > 250000 for page in samples) else 55) * 0.15
-        )
-        content_quality_score = self.scoring.clamp_score(
-            (
-                content.content_score
-                + content.experience_score
-                + content.expertise_score
-                + content.authoritativeness_score
-                + content.trustworthiness_score
-            ) / 5
-        )
-        ai_search_score = self.scoring.clamp_score(
-            visibility.ai_visibility_score * 0.55
-            + visibility.brand_authority_score * 0.15
-            + schema_result.structured_data_score * 0.10
-            + (100 if content.findings.get("has_answer_first_any", False) else 45) * 0.10
-            + (100 if content.findings.get("has_reference_section_any", False) else 40) * 0.10
-        )
-        raw_scores = {
-            "technical": technical.technical_score,
-            "content_quality": content_quality_score,
-            "on_page": on_page_score,
-            "schema": schema_result.structured_data_score,
-            "performance": performance_score,
-            "ai_search": ai_search_score,
-        }
-        overall_score, weighted_scores = self._weighted_score(raw_scores)
+        raw_scores = {key: row["raw_score"] for key, row in weighted_scores.items()}
+        overall_score = score_range["min"]
 
         checks = self._build_checks(
             feedback_lang=feedback_lang,
@@ -935,6 +980,7 @@ class SeoAuditService(AuditBaseService):
             homepage_analytics=homepage_analytics,
             variant_results=variant_results,
         )
+        self._apply_scored_checks(checks, rule_scores, variant_results, feedback_lang)
         coverage_checks = self._coverage_results(checks)
         issues_table = self._issue_results(checks, feedback_lang)
         roadmap = self._roadmap(issues_table, feedback_lang)
@@ -948,10 +994,15 @@ class SeoAuditService(AuditBaseService):
             scores=raw_scores,
         )
 
+        for key, dimension in dimensions.items():
+            if weighted_scores[key]["weighted_value"] < weighted_scores[key]["possible_value"]:
+                dimension.status = "provisional"
+
         coverage_summary = {
             "total_checks": len(coverage_checks),
             "passed_checks": sum(1 for item in coverage_checks if item.status == "pass"),
             "failed_checks": sum(1 for item in coverage_checks if item.status == "fail"),
+            "unknown_checks": sum(1 for item in coverage_checks if item.status == "unknown"),
             "na_checks": sum(1 for item in coverage_checks if item.status == "na"),
         }
         measurements = {
@@ -963,14 +1014,14 @@ class SeoAuditService(AuditBaseService):
             "same_as_count": schema_result.findings.get("same_as_count"),
             "ai_visibility_score": visibility.ai_visibility_score,
             "brand_authority_score": visibility.brand_authority_score,
-            "eeat_average": content_quality_score,
+            "eeat_average": round((content.experience_score + content.expertise_score + content.authoritativeness_score + content.trustworthiness_score) / 4),
             "analytics_detected": homepage_analytics,
         }
         top_issues = [item.description for item in issues_table[:5]]
         quick_wins = [item.recommendation for item in issues_table[:5]]
         processing_notes = [
             self._t(feedback_lang, "基于 discovery snapshot + 采样页面做站点级 SEO 诊断。", "Site-level SEO audit based on the discovery snapshot plus sampled pages."),
-            self._t(feedback_lang, "性能维度目前使用响应时间、阻塞资源和页面体量启发式，不等同于真实 CrUX/PSI。", "Performance currently uses response-time, blocking-resource, and payload heuristics rather than live CrUX/PSI data."),
+            self._t(feedback_lang, "真实体验项只采用 PSI 返回的 URL 级 CrUX 指标；待核验项显示在分数区间内。", "Field experience uses URL-level CrUX metrics from PSI. Unverified items remain in the score range."),
             self._t(feedback_lang, "竞品 SERP 与关键词地图未接入外部数据源时，报告以站内结构与内容信号为主。", "Without external SERP data, the report emphasizes on-site structure and content signals."),
         ]
 
@@ -990,6 +1041,7 @@ class SeoAuditService(AuditBaseService):
             recommendations=quick_wins,
             dimensions=dimensions,
             weighted_scores=weighted_scores,
+            rule_scores=rule_scores, score_range=score_range, advisories=advisories,
             coverage_checks=coverage_checks,
             issues_table=issues_table,
             roadmap=roadmap,
@@ -1002,10 +1054,10 @@ class SeoAuditService(AuditBaseService):
                 "schema_score": schema_result.structured_data_score,
                 "ai_visibility_score": visibility.ai_visibility_score,
                 "brand_authority_score": visibility.brand_authority_score,
-                "on_page_score": on_page_score,
-                "performance_score": performance_score,
-                "content_quality_score": content_quality_score,
-                "ai_search_score": ai_search_score,
+                "on_page_score": raw_scores["on_page"],
+                "performance_score": raw_scores["performance"],
+                "content_quality_score": raw_scores["content_quality"],
+                "ai_search_score": raw_scores["ai_search"],
             },
             processing_notes=processing_notes,
         )
@@ -1056,7 +1108,15 @@ class SeoAuditService(AuditBaseService):
                 "Fix crawl and canonical blockers first, then deepen metadata, content quality, and structured data."
             ),
         )
+        bounds = audit_result.score_range
+        if bounds.get("provisional"):
+            summary_text = self._t(
+                feedback_lang,
+                f"SEO 已核验得分 {bounds['min']}/100。计入待核验项目后，得分范围为 {bounds['min']}–{bounds['max']} 分。",
+                f"Confirmed SEO score: {bounds['min']}/100. With outstanding evidence, the score range is {bounds['min']}–{bounds['max']}.",
+            )
         return SeoSummaryResult(
+            score_range=bounds,
             scoring_version=audit_result.scoring_version,
             overall_score=audit_result.overall_score,
             status=audit_result.status,

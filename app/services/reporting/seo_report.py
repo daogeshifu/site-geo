@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+import json
 
 from app.models.audit import SeoAuditResult, SeoIssueResult, SeoRoadmapItem, SeoSummaryResult
 from app.models.discovery import DiscoveryResult
@@ -31,6 +32,30 @@ class SeoReportService:
                 f"| {dimension.label if dimension else key} | {weight * 100:g}% | {value['raw_score']}/100 | {value['weighted_value']} |"
             )
 
+        point_sections = []
+        if seo.rule_scores:
+            point_sections.extend(["## SEO rule points", "", f"Confirmed to possible score: {seo.score_range['min']}–{seo.score_range['max']}/100", ""])
+            for dimension, rows in seo.rule_scores.items():
+                label = seo.dimensions[dimension].label if dimension in seo.dimensions else dimension
+                point_sections.extend([f"### {label}", "", "| Rule | Earned / base points | Status |", "|---|---:|---|"])
+                for row in rows:
+                    point_sections.append(f"| {row['title']} | {row['earned']:g} / {row['max_points']} | {row['status']} |")
+                point_sections.append("")
+            point_sections.extend(["## Sampled URL index eligibility", ""])
+            for page in seo.sampled_pages:
+                if page.indexability:
+                    detail = page.indexability.get("preferred_url") or ", ".join(page.indexability.get("reasons", []))
+                    point_sections.append(f"- {page.url} — {page.indexability['status']}" + (f" ({detail})" if detail else ""))
+            point_sections.extend(["", "## Advisory checks (unscored)", ""])
+            for row in seo.advisories:
+                point_sections.append(f"- {row['title']} ({row['status']})")
+            point_sections.extend(["", "### Rule and advisory evidence", ""])
+            for row in [r for rows in seo.rule_scores.values() for r in rows] + seo.advisories:
+                if row.get("evidence"):
+                    point_sections.extend([f"**{row['title']}**", ""])
+                    for item in row["evidence"]:
+                        point_sections.append("    " + json.dumps(item, ensure_ascii=False))
+                    point_sections.append("")
         coverage_rows = [
             f"| {item.id} | {item.category} | {item.check} | {item.status.upper()} | {item.summary} | {item.evidence or '-'} |"
             for item in seo.coverage_checks
@@ -107,6 +132,7 @@ class SeoReportService:
                 *weighted_rows,
                 f"| **Overall** | **100%** | **{summary.overall_score}/100** | **{sum(item['weighted_value'] for item in seo.weighted_scores.values()):.2f}** |",
                 "",
+                *point_sections,
                 "## Coverage Checklist",
                 "",
                 "| ID | Category | Check | Status | Summary | Evidence |",

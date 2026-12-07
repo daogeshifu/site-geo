@@ -7,9 +7,11 @@
 | task_type | 页面名称 | 结果与口径 |
 |---|---|---|
 | `site_geo_only_audit` | 网站 GEO 审计（页面默认首选） | `result.geo`，站内六维就绪度 `onsite-geo-v3` |
-| `site_seo_audit` | 网站 SEO 审计 | `result.seo`，`seo-audit-v2`（六维整数权重合计 100%），API 省略类型时默认 SEO |
+| `site_seo_audit` | 网站 SEO 审计 | `result.seo`，`seo-audit-v3`（六维整数权重合计 100%），API 省略类型时默认 SEO |
 | `site_geo_audit` | 网站 SGEO 诊断（沿用原标识） | `result.sgeo`，六维、29项唯一检查、一个总分 `onsite-sgeo-v2` |
 | `site_content_audit` | 网站内容审计 | 单篇内容审计，独立评分 |
+
+站点 SEO 可通过 `target_keywords` 为采样页面提供目标词，如 `{"/product/a": ["solar battery"]}`。目标词和移动弹窗等证据用于复核。启用 `ALLOW_PLAYWRIGHT` 可获得渲染对照与移动弹窗证据。设置 `SEO_PSI_ENABLED=true` 或提供 `PAGESPEED_API_KEY` 可读取 PSI 的移动、桌面 URL 级 CrUX 数据。未采集或未返回的数据记为待核验。
 
 ## 站内GEO：六维100分（onsite-geo-v3）
 
@@ -25,7 +27,7 @@
 - 保留「可获取、可理解、可引用、可推荐」四大阶段 × 六项诊断骨架，升级为 27 项唯一规则：新增 AI 爬虫 UA 的 WAF 放行探针、国际+中文站国内检索爬虫矩阵、`Content-Signal`/`Google-Extended` 解析提示、反 CSR 空壳识别、Sitemap 质量、`llms-full.txt`/Markdown 直出、标准语义表格、HTML 信噪比（`GEO-027`）、Schema.org + `sameAs` 实体关联提级、多语言 `hreflang`（`GEO-028`，单语站自动 `na`）及跨页结构化事实初筛。
 - 原 `GEO-004`（多时段稳定性）移入持续观测层；不设统一字数/FAQ要求，不按非标准 Schema 数量累计；未测渲染保持未知。
 - 外链、OG/Twitter、一般安全头、纯训练授权和平台推测不计入新版GEO；实际索引、AI引用和流量独立观测。
-- 独立SEO保留现有维度及技术/外链支持信号。SEO、GEO、SGEO使用各自评分版本，不直接横比。
+- 独立 SEO 按 35 项基础规则评分。单项满分 1–5 分，六个维度合计 100 分。报告另列待核验分数区间和辅助检查。SEO、GEO、SGEO使用各自评分版本，不直接横比。
 - [完整计分、证据和字段说明](docs/onsite-geo-audit.md)；在线 `/api-doc` 为接入说明。
 - 历史 `/api/v1/audit/full` 和五个模块端点仍为 `geo-audit-v3`，不代表新版评分。旧版字段见历史数据字典。
 

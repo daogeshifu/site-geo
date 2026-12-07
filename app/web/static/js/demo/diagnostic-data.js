@@ -183,7 +183,19 @@ export function buildDiagnosticData(result = {}, lang = 'zh') {
   });
   const issues = sortIssues([...seoIssues, ...checks.filter(check => check.engine !== 'SEO' &&
     (check.status === 'fail' || check.status === 'partial' || check.blocker))]);
-  const pending = checks.filter(check => check.status === 'unknown' || (check.counts?.unknown || 0) > 0);
+  const ruleChecklist = new Set([
+    'CHK-001', 'CHK-002', 'CHK-008', 'CHK-009', 'CHK-011', 'CHK-012', 'CHK-013',
+    'CHK-014', 'CHK-015', 'CHK-016', 'CHK-017', 'CHK-018', 'CHK-019', 'CHK-020',
+    'CHK-021', 'CHK-022', 'CHK-023', 'CHK-025', 'CHK-026'
+  ]);
+  const pending = checks.filter(check => !(seo?.rule_scores && check.engine === 'SEO' && ruleChecklist.has(check.id))
+    && (check.status === 'unknown' || (check.counts?.unknown || 0) > 0));
+  for (const rules of Object.values(seo?.rule_scores || {})) {
+    for (const row of rules.filter(rule => ['unknown', 'incomplete'].includes(rule.status))) {
+      pending.push({ id: row.key, label: row.title,
+        unknown_urls: [...new Set((row.evidence || []).filter(item => item.value == null && !item.na).map(item => item.url))] });
+    }
+  }
   const dimensions = [
     ...Object.values(seo?.dimensions || {}).map(dimension => ({
       ...dimension, engine: 'SEO', label: localizeCategory(dimension.label || dimension.key, lang),

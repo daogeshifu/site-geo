@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from app.models.page_fetch import PageFetchMetadata
 
 
-SEO_SCORING_VERSION = "seo-audit-v2"
+SEO_SCORING_VERSION = "seo-audit-v3"
 
 
 class BaseAuditResult(BaseModel):
@@ -386,6 +386,7 @@ class SeoSamplePageResult(PageFetchMetadata):
     alt_coverage_ratio: float = 0.0
     lazyload_ratio: float = 0.0
     noindex_detected: bool = False
+    indexability: dict[str, Any] = Field(default_factory=dict)
     nofollow_internal_links: int = 0
     open_graph_present: bool = False
     twitter_card_present: bool = False
@@ -399,6 +400,9 @@ class SeoAuditResult(BaseAuditResult):
     overall_score: int
     dimensions: dict[str, SeoDimensionResult] = Field(default_factory=dict)
     weighted_scores: dict[str, Any] = Field(default_factory=dict)
+    rule_scores: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)
+    score_range: dict[str, Any] = Field(default_factory=dict)
+    advisories: list[dict[str, Any]] = Field(default_factory=list)
     coverage_checks: list[SeoCheckResult] = Field(default_factory=list)
     issues_table: list[SeoIssueResult] = Field(default_factory=list)
     roadmap: list[SeoRoadmapItem] = Field(default_factory=list)
@@ -410,6 +414,8 @@ class SeoAuditResult(BaseAuditResult):
 
 class SeoSummaryResult(BaseModel):
     """SEO audit summary used by task output and report rendering."""
+
+    score_range: dict[str, Any] = Field(default_factory=dict)
 
     overall_score: int
     status: str
