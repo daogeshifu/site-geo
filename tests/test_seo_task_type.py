@@ -31,13 +31,24 @@ def test_seo_awards_the_percentage_shown_on_each_rule_card() -> None:
     for card in section.select("[data-seo-dimension]"):
         dimension = card["data-seo-dimension"]
         items = card.select(".scoring-rule")
-        assert len(items) == len(RULES[dimension])
         assert sum(int(i["data-points"]) for i in items) == weights[dimension]
-        for element, rule in zip(items, RULES[dimension]):
-            assert element["data-seo-rule"] == rule.key
-            assert element.select_one(".scoring-rule-label").get_text(strip=True) == rule.title
-            assert element.select_one(".scoring-rule-note").get_text(strip=True) == rule.description
-            assert element.select_one(".scoring-rule-value").get_text(strip=True) == f"{rule.points}分"
+        by_key = {rule.key: rule for rule in RULES[dimension]}
+        seen_keys = []
+        for element in items:
+            if element.has_attr("data-seo-rule-group"):
+                keys = element["data-seo-rule-group"].split(",")
+                assert int(element["data-points"]) == sum(by_key[k].points for k in keys)
+                assert element.select_one(".scoring-rule-value").get_text(strip=True) == f"{element['data-points']}分"
+                seen_keys.extend(keys)
+            else:
+                key = element["data-seo-rule"]
+                rule = by_key[key]
+                assert element.select_one(".scoring-rule-label").get_text(strip=True) == rule.title
+                assert element.select_one(".scoring-rule-note").get_text(strip=True) == rule.description
+                assert element.select_one(".scoring-rule-value").get_text(strip=True) == f"{rule.points}分"
+                seen_keys.append(key)
+        assert seen_keys == [rule.key for rule in RULES[dimension]]
+        for rule in RULES[dimension]:
             assert 1 <= rule.points <= 5
             observations[rule.key] = [{"value": 1}]
     _, full, bounds = aggregate(observations, "zh")
@@ -46,6 +57,26 @@ def test_seo_awards_the_percentage_shown_on_each_rule_card() -> None:
     for evidence in observations.values():
         evidence[0]["value"] = 0
     assert aggregate(observations, "zh")[2] == {"min": 0, "max": 0, "provisional": False}
+
+
+def test_seo_scoring_docs_include_official_evidence_basis_for_every_dimension() -> None:
+    docs = BeautifulSoup(TestClient(app).get("/api-doc").text, "html.parser")
+    section = docs.select_one("#seo-scoring")
+    details = section.select_one("#seo-evidence")
+    assert details is not None
+    assert "证据说明" in details.select_one("summary").get_text(" ", strip=True)
+    assert "辅助检查与人工复核（不计分）" not in section.get_text()
+    items = details.select("[data-evidence-dimension]")
+    assert [item["data-evidence-dimension"] for item in items] == list(RULES.keys())
+    for item in items:
+        links = [a["href"] for a in item.select("a[href]")]
+        assert links and all(href.startswith("https://") for href in links)
+    hrefs = {a["href"] for a in details.select("a[href]")}
+    assert "https://developers.google.com/speed/docs/insights/v5/get-started" in hrefs
+    assert "https://developers.google.com/search/docs/appearance/core-web-vitals" in hrefs
+    assert "https://developers.google.com/search/docs/appearance/structured-data/intro-structured-data" in hrefs
+    assert "https://developers.google.com/search/docs/appearance/structured-data/sd-policies" in hrefs
+    assert "https://developers.google.com/search/docs/appearance/ai-features" in hrefs
 
 
 def test_task_service_exposes_seo_step_order() -> None:

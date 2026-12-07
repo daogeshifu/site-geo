@@ -218,6 +218,19 @@ td code { padding: 1px 4px; border-radius: 3px; color: #395476; background: #f1f
 #seo-scoring .scoring-card-header { margin-bottom: 0; }
 #seo-scoring .scoring-rule-label { font-weight: 600; }
 #seo-scoring .reference-details { margin-top: 18px; }
+#seo-scoring .reference-details .doc-note { margin: 0 4px 16px; }
+.evidence-list { margin: 0; padding: 0 4px 14px; border-top: 1px solid var(--line); list-style: none; }
+.evidence-item { padding: 14px 0; font-size: 12px; line-height: 1.8; }
+.evidence-item + .evidence-item { border-top: 1px solid #edf1f6; }
+.evidence-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px 14px; }
+.evidence-title { color: var(--ink); font-size: 13px; font-weight: 600; }
+.evidence-source { padding: 1px 8px; border: 1px solid #dce5f7; border-radius: 4px; color: var(--blue); background: #f4f7fe; font-size: 11px; font-weight: 550; }
+.evidence-desc { margin: 6px 0 0; color: var(--slate); }
+.evidence-desc strong { color: var(--ink); font-weight: 600; }
+.evidence-links { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; }
+.evidence-links a { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 500; }
+.evidence-links a:hover { text-decoration: underline; }
+.evidence-links .icon { width: 12px; height: 12px; flex-basis: 12px; }
 .scoring-copy-list { margin: 16px 0 0; padding-left: 17px; color: var(--slate); font-size: 12px; line-height: 1.85; }
 .scoring-copy-list li + li { margin-top: 9px; }
 .scoring-fields { margin: 20px 0 0; padding-top: 14px; border-top: 1px solid var(--line); font-size: 12px; line-height: 1.8; }
