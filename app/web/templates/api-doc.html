@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="description" content="GEO Audit API 接入文档，包含异步网站审计、任务查询、页面证据、多平台爬虫测试与评分规则。" />
   <title>API 文档 · GEO Audit</title>
-  <link rel="stylesheet" href="/static/css/api-doc.css?v=20261207-seo-evidence" />
+  <link rel="stylesheet" href="/static/css/api-doc.css?v=20261207-seo-evidence-v2" />
   <script src="/static/js/api-doc.js?v=20261111-docs-layout" defer></script>
 </head>
 <body>
@@ -279,7 +279,7 @@
       <section class="doc-section scoring-section" id="seo-scoring" data-doc-section aria-labelledby="seo-scoring-title">
         <div class="section-heading"><h2 id="seo-scoring-title">SEO 评分规则</h2><span class="section-note">{{ seo_version }}</span></div>
         <p><code>{{ seo_version }}</code>：覆盖「技术 SEO、内容质量、页面 SEO、结构化数据、性能体验、AI 搜索支持」六大维度，共 {{ seo_rule_count }} 项计分检查、合计 100 分（技术 SEO {{ seo_weights.technical }}% / 内容质量 {{ seo_weights.content_quality }}% / 页面 SEO {{ seo_weights.on_page }}% / 结构化数据 {{ seo_weights.schema }}% / 性能体验 {{ seo_weights.performance }}% / AI 搜索支持 {{ seo_weights.ai_search }}%），另含 {{ seo_advisories|length }} 项不计分辅助复核。每项右侧显示基础满分。</p>
-        <div class="scoring-formula"><strong>SEO 总分</strong><p>六个维度的实际贡献相加，满分 100 分</p><span>每项按适用样本的表现给分。某项全部不适用时，其分值在同维度的适用项中按比例分配。待核验项保留在分数区间内，当前总分显示已确认的下限。</span></div>
+        <div class="scoring-formula"><strong>SEO 总分</strong><p>Σ（维度分 × 维度权重）</p><span>维度分 = 维度已确认得分 ÷ 维度适用满分 × 100，单项得分 = 基础满分 × 已核验样本得分之和 ÷ 适用样本数；不适用项（na）在维度内归一，待核验项保留在分数区间中，当前总分取已确认下限。</span></div>
         <div class="scoring-grid" aria-label="SEO 六个维度的评分细则">
           {% for key, rules in seo_rules.items() %}
           {% set visible_rules = rules[:6] if key == 'technical' and rules|length > 6 else rules %}
@@ -304,75 +304,139 @@
           </article>
           {% endfor %}
         </div>
+        <h3 class="subheading">计分与汇总规则</h3>
+        <ul>
+          <li><strong>单项样本得分</strong>：每条样本观察的 <code>value</code> 在 0–1 之间（确定性检查为 0/1，覆盖率或分档检查按比例及 0.25/0.5/0.75 给分）；不适用样本记为 <code>na</code> 并剔除，未获取或证据不足记为待核验（<code>value=null</code>），绝不当作通过。</li>
+          <li><strong>单项状态与分值</strong>：状态分为 <code>pass</code>、<code>partial</code>、<code>fail</code>、<code>incomplete</code>、<code>unknown</code>、<code>na</code>。适用项已确认得分 <code>earned = 基础满分 × Σ(已核验样本得分) ÷ 适用样本数</code>，上限分 <code>possible = earned + 基础满分 × 待核验样本数 ÷ 适用样本数</code>（其中 <code>适用样本数 = max(1, 非 na 样本数)</code>）。</li>
+          <li><strong>维度分与不适用项归一</strong>：维度适用满分 <code>applicable_points = Σ(非 na 项基础满分)</code>；维度分 <code>raw_score = 维度已确认得分 ÷ 维度适用满分 × 100</code>（展示为四舍五入整数），维度实际贡献 <code>weighted_value = 维度已确认得分 ÷ 维度适用满分 × 维度满分</code>（即 <code>维度分 × 维度权重</code>）。某项全部不适用时，其分值在同维度其余适用项中按比例分配；若整维无适用项，则该维计为开区间 <code>[0, 维度满分]</code>。</li>
+          <li><strong>SEO 总分与分数区间</strong>：六维固定权重合计 100%（{{ seo_weights.technical }}% / {{ seo_weights.content_quality }}% / {{ seo_weights.on_page }}% / {{ seo_weights.schema }}% / {{ seo_weights.performance }}% / {{ seo_weights.ai_search }}%），直接汇总未舍入的六维贡献得总分下界 <code>total_low = Σ(维度已确认贡献)</code> 与上界 <code>total_high = Σ(维度上限贡献)</code>。全部适用项已核验时 <code>provisional=false</code>，<code>overall_score = score_range.min = score_range.max = round(total_low)</code>；含待核验项时 <code>provisional=true</code>，<code>score_range.min = ⌊total_low⌋</code>、<code>score_range.max = ⌈total_high⌉</code>，当前总分 <code>overall_score</code> 取已确认下限 <code>score_range.min</code>。</li>
+          <li><strong>采样排除与分级</strong>：功能性路径（如 <code>/checkout</code>、<code>/cart</code>、<code>/login</code>、<code>/wp-admin</code> 等）不参与页面计分；总分沿用 0–24（<code>critical</code>）、25–44（<code>poor</code>）、45–64（<code>fair</code>）、65–84（<code>good</code>）、85–100（<code>strong</code>）五档分级。</li>
+        </ul>
         <details class="reference-details" id="seo-evidence"><summary>证据说明<span class="dimension-subtitle">各维度检测工具、官方标准与评分合理性依据</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron" /></svg></summary>
+          <div class="evidence-pillars" aria-label="检测依据来源分类">
+            <div><strong>官方技术规范</strong><p>Google 搜索中心（Search Central）、Schema.org、web.dev 及 OpenAI / Anthropic / Perplexity / Content Signals 官方文档。</p></div>
+            <div><strong>官方实测与核验工具</strong><p>Google PageSpeed Insights（API v5 / CrUX）、Search Console、富媒体搜索结果测试、Schema Validator 与 Playwright Chromium。</p></div>
+            <div><strong>行业说明与研究报告</strong><p>Semrush（Site Audit 检查体系、指南与 AI 搜索报告）与 Ahrefs（技术/页面指南及 AI Overviews 实证研究），交叉印证规则合理性。</p></div>
+          </div>
           <ul class="evidence-list">
             <li class="evidence-item" data-evidence-dimension="technical">
-              <div class="evidence-head"><span class="evidence-title">技术 SEO（{{ seo_weights.technical }}%）</span><span class="evidence-source">Google 搜索中心规范 · Googlebot Smartphone / Chromium 实测</span></div>
-              <p class="evidence-desc">以 Google 搜索基本要点与抓取索引规范为基准：核验 HTTP 200/软 404/≤1 跳重定向、<code>robots.txt</code> 对 Googlebot 及渲染资源（CSS/JS）放行、Meta Robots / <code>X-Robots-Tag</code>、自引用 Canonical 与正文等价性、XML Sitemap 目标可用性、Hreflang 自引用与互返、HTTPS 与混合内容，并通过 Playwright Chromium（Googlebot Smartphone UA）对照原始 HTML 与渲染 DOM 及移动端布局。</p>
-              <div class="evidence-links">
-                <a href="https://developers.google.com/search/docs/essentials" target="_blank" rel="noreferrer">Google 搜索基本要点<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
-                <a href="https://developers.google.com/search/docs/crawling-indexing/robots/intro" target="_blank" rel="noreferrer">robots.txt 简介<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
-                <a href="https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag" target="_blank" rel="noreferrer">Robots 元标记与 X-Robots-Tag<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
-                <a href="https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls" target="_blank" rel="noreferrer">Canonical 规范网址<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
-                <a href="https://developers.google.com/search/docs/crawling-indexing/sitemaps/overview" target="_blank" rel="noreferrer">XML Sitemap 概览<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
-                <a href="https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics" target="_blank" rel="noreferrer">JavaScript SEO 渲染<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
-                <a href="https://developers.google.com/search/docs/specialty/international/localized-versions" target="_blank" rel="noreferrer">Hreflang 本地化版本<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
-                <a href="https://developers.google.com/search/docs/crawling-indexing/mobile/mobile-sites-mobile-first-indexing" target="_blank" rel="noreferrer">移动优先索引<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+              <div class="evidence-head"><span class="evidence-title">技术 SEO（{{ seo_weights.technical }}%）</span><span class="evidence-source">Google 搜索中心 · Chromium 实测 · Semrush / Ahrefs 审计基准</span></div>
+              <p class="evidence-desc">以 Google 搜索基本要点与抓取索引规范为基准：核验 HTTP 200/软 404/≤1 跳重定向、<code>robots.txt</code> 对 Googlebot 及渲染资源（CSS/JS）放行、Meta Robots / <code>X-Robots-Tag</code>、自引用 Canonical 与正文等价性、XML Sitemap 目标可用性、Hreflang 自引用与互返、HTTPS 与混合内容，并通过 Playwright Chromium（Googlebot Smartphone UA）对照原始 HTML 与渲染 DOM 及移动端布局；核心阻断项与 Semrush Site Audit、Ahrefs 技术审计体系保持一致。</p>
+              <div class="evidence-link-groups">
+                <div class="evidence-link-group"><span class="evidence-group-label">官方规范</span><div class="evidence-links">
+                  <a href="https://developers.google.com/search/docs/essentials" target="_blank" rel="noreferrer">Google 搜索基本要点<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://developers.google.com/search/docs/crawling-indexing/robots/intro" target="_blank" rel="noreferrer">robots.txt 简介<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag" target="_blank" rel="noreferrer">Robots 元标记与 X-Robots-Tag<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls" target="_blank" rel="noreferrer">Canonical 规范网址<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://developers.google.com/search/docs/crawling-indexing/sitemaps/overview" target="_blank" rel="noreferrer">XML Sitemap 概览<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics" target="_blank" rel="noreferrer">JavaScript SEO 渲染<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://developers.google.com/search/docs/specialty/international/localized-versions" target="_blank" rel="noreferrer">Hreflang 本地化版本<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://developers.google.com/search/docs/crawling-indexing/mobile/mobile-sites-mobile-first-indexing" target="_blank" rel="noreferrer">移动优先索引<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                </div></div>
+                <div class="evidence-link-group"><span class="evidence-group-label">官方工具</span><div class="evidence-links">
+                  <a href="https://search.google.com/search-console/about" target="_blank" rel="noreferrer">Google Search Console（索引与抓取核验）<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                </div></div>
+                <div class="evidence-link-group"><span class="evidence-group-label">行业参考</span><div class="evidence-links">
+                  <a href="https://www.semrush.com/kb/what-issues-can-site-audit-identify" target="_blank" rel="noreferrer">Semrush：Site Audit 检测问题清单<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://www.semrush.com/blog/technical-seo/" target="_blank" rel="noreferrer">Semrush：Technical SEO 指南<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://ahrefs.com/blog/technical-seo/" target="_blank" rel="noreferrer">Ahrefs：Technical SEO 指南<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                </div></div>
               </div>
             </li>
             <li class="evidence-item" data-evidence-dimension="content_quality">
-              <div class="evidence-head"><span class="evidence-title">内容质量（{{ seo_weights.content_quality }}%）</span><span class="evidence-source">Google 实用内容指南（E-E-A-T）· 模板化去重</span></div>
-              <p class="evidence-desc">对照 Google「实用、可靠、以用户为中心的内容」及 E-E-A-T 评估框架：在同语言同模板规范页间执行 5-gram 正文相似度去重（≥85% 判定近似重复），按文章/服务/产品/联系等模板评估内容充实度与规格覆盖，并提取作者署名、主体与联系方式、发布/更新日期、量化案例及参考出处等可核验结构信号。</p>
-              <div class="evidence-links">
-                <a href="https://developers.google.com/search/docs/fundamentals/creating-helpful-content" target="_blank" rel="noreferrer">Google 实用内容与 E-E-A-T 指南<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
-                <a href="https://developers.google.com/search/docs/essentials/spam-policies" target="_blank" rel="noreferrer">Google 垃圾内容政策（反重复与低质内容）<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+              <div class="evidence-head"><span class="evidence-title">内容质量（{{ seo_weights.content_quality }}%）</span><span class="evidence-source">Google E-E-A-T · 模板去重 · Semrush / Ahrefs 内容指南</span></div>
+              <p class="evidence-desc">对照 Google「实用、可靠、以用户为中心的内容」及 E-E-A-T 评估框架：在同语言同模板规范页间执行 5-gram 正文相似度去重（≥85% 判定近似重复），按文章/服务/产品/联系等模板评估内容充实度与规格覆盖，并提取作者署名、主体与联系方式、发布/更新日期、量化案例及参考出处等可核验结构信号；同时参考 Semrush 与 Ahrefs 关于 E-E-A-T 及重复内容排查的行业实践。</p>
+              <div class="evidence-link-groups">
+                <div class="evidence-link-group"><span class="evidence-group-label">官方规范</span><div class="evidence-links">
+                  <a href="https://developers.google.com/search/docs/fundamentals/creating-helpful-content" target="_blank" rel="noreferrer">Google 实用内容与 E-E-A-T 指南<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://developers.google.com/search/docs/essentials/spam-policies" target="_blank" rel="noreferrer">Google 垃圾内容政策（反重复与低质内容）<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                </div></div>
+                <div class="evidence-link-group"><span class="evidence-group-label">行业参考</span><div class="evidence-links">
+                  <a href="https://www.semrush.com/blog/eeat/" target="_blank" rel="noreferrer">Semrush：Google E-E-A-T 指南<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://ahrefs.com/blog/eeat-seo/" target="_blank" rel="noreferrer">Ahrefs：E-E-A-T 与内容可信度指南<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://ahrefs.com/blog/duplicate-content/" target="_blank" rel="noreferrer">Ahrefs：重复内容（Duplicate Content）指南<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                </div></div>
               </div>
             </li>
             <li class="evidence-item" data-evidence-dimension="on_page">
-              <div class="evidence-head"><span class="evidence-title">页面 SEO（{{ seo_weights.on_page }}%）</span><span class="evidence-source">Google 搜索外观与可抓取链接规范</span></div>
-              <p class="evidence-desc">依据 Google 标题链接、搜索摘要、可抓取链接及图片 SEO 最佳做法：检查同语言跨规范页 Title 与 Meta Description 的完整性与唯一性，核验单 H1 与 H1–H6 无跳级层级、站内锚文本语义/坏链/误加 <code>nofollow</code>，以及内容图与链接图的描述性 <code>alt</code>（自动排除装饰图）。</p>
-              <div class="evidence-links">
-                <a href="https://developers.google.com/search/docs/appearance/title-link" target="_blank" rel="noreferrer">Google 标题链接（Title）指南<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
-                <a href="https://developers.google.com/search/docs/appearance/snippet" target="_blank" rel="noreferrer">Google 搜索摘要（Meta Description）<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
-                <a href="https://developers.google.com/search/docs/crawling-indexing/links-crawlable" target="_blank" rel="noreferrer">Google 可抓取链接与锚文本<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
-                <a href="https://developers.google.com/search/docs/appearance/google-images" target="_blank" rel="noreferrer">Google 图片 SEO（Alt 文本）<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+              <div class="evidence-head"><span class="evidence-title">页面 SEO（{{ seo_weights.on_page }}%）</span><span class="evidence-source">Google 搜索外观规范 · Semrush / Ahrefs 页面基准</span></div>
+              <p class="evidence-desc">依据 Google SEO 新手指南、标题链接、搜索摘要、可抓取链接及图片 SEO 最佳做法：检查同语言跨规范页 Title 与 Meta Description 的完整性与唯一性，核验单 H1 与 H1–H6 无跳级层级、站内锚文本语义/坏链/误加 <code>nofollow</code>，以及内容图与链接图的描述性 <code>alt</code>（自动排除装饰图），并与 Semrush、Ahrefs 页面优化规范对齐。</p>
+              <div class="evidence-link-groups">
+                <div class="evidence-link-group"><span class="evidence-group-label">官方规范</span><div class="evidence-links">
+                  <a href="https://developers.google.com/search/docs/fundamentals/seo-starter-guide" target="_blank" rel="noreferrer">Google SEO 新手指南<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://developers.google.com/search/docs/appearance/title-link" target="_blank" rel="noreferrer">Google 标题链接（Title）指南<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://developers.google.com/search/docs/appearance/snippet" target="_blank" rel="noreferrer">Google 搜索摘要（Meta Description）<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://developers.google.com/search/docs/crawling-indexing/links-crawlable" target="_blank" rel="noreferrer">Google 可抓取链接与锚文本<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://developers.google.com/search/docs/appearance/google-images" target="_blank" rel="noreferrer">Google 图片 SEO（Alt 文本）<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                </div></div>
+                <div class="evidence-link-group"><span class="evidence-group-label">行业参考</span><div class="evidence-links">
+                  <a href="https://www.semrush.com/blog/on-page-seo/" target="_blank" rel="noreferrer">Semrush：On-Page SEO 完整指南<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://ahrefs.com/blog/on-page-seo/" target="_blank" rel="noreferrer">Ahrefs：On-Page SEO 实践指南<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                </div></div>
               </div>
             </li>
             <li class="evidence-item" data-evidence-dimension="schema">
-              <div class="evidence-head"><span class="evidence-title">结构化数据（{{ seo_weights.schema }}%）</span><span class="evidence-source">Google 结构化数据官方指南 · Schema.org</span></div>
-              <p class="evidence-desc">遵循 Google 官方推荐的 JSON-LD 格式（兼容探测 Microdata/RDFa）及 Schema.org 标准词表：核验基础 <code>Organization</code>/<code>WebSite</code> 与按模板适用的业务类型（<code>Product</code>、<code>Service</code>、<code>Article</code>、<code>FAQPage</code>、<code>DefinedTerm</code>）、<code>sameAs</code>/<code>@id</code>/<code>BreadcrumbList</code>/日期字段，并严格校验结构化数据与页面可见正文的一致性（符合 Google 常规政策，不标记隐藏或不符内容）。</p>
-              <div class="evidence-links">
-                <a href="https://developers.google.com/search/docs/appearance/structured-data/intro-structured-data" target="_blank" rel="noreferrer">Google 结构化数据工作原理（推荐 JSON-LD）<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
-                <a href="https://developers.google.com/search/docs/appearance/structured-data/sd-policies" target="_blank" rel="noreferrer">Google 结构化数据常规指南（可见一致性）<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
-                <a href="https://developers.google.com/search/docs/appearance/structured-data/search-gallery" target="_blank" rel="noreferrer">Google 搜索图库（支持的 Schema 类型）<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
-                <a href="https://schema.org/" target="_blank" rel="noreferrer">Schema.org 官方词表规范<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+              <div class="evidence-head"><span class="evidence-title">结构化数据（{{ seo_weights.schema }}%）</span><span class="evidence-source">Google 结构化数据规范与验证工具 · Schema.org · Semrush / Ahrefs</span></div>
+              <p class="evidence-desc">遵循 Google 官方推荐的 JSON-LD 格式（兼容探测 Microdata/RDFa）及 Schema.org 标准词表：核验基础 <code>Organization</code>/<code>WebSite</code> 与按模板适用的业务类型（<code>Product</code>、<code>Service</code>、<code>Article</code>、<code>FAQPage</code>、<code>DefinedTerm</code>）、<code>sameAs</code>/<code>@id</code>/<code>BreadcrumbList</code>/日期字段，并严格校验结构化数据与页面可见正文的一致性（符合 Google 常规政策，不标记隐藏或不符内容）；部署后可用 Google 富媒体搜索结果测试与 Schema.org 验证器逐页核对。</p>
+              <div class="evidence-link-groups">
+                <div class="evidence-link-group"><span class="evidence-group-label">官方规范</span><div class="evidence-links">
+                  <a href="https://developers.google.com/search/docs/appearance/structured-data/intro-structured-data" target="_blank" rel="noreferrer">Google 结构化数据工作原理（推荐 JSON-LD）<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://developers.google.com/search/docs/appearance/structured-data/sd-policies" target="_blank" rel="noreferrer">Google 结构化数据常规指南（可见一致性）<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://developers.google.com/search/docs/appearance/structured-data/search-gallery" target="_blank" rel="noreferrer">Google 搜索图库（支持的 Schema 类型）<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://schema.org/" target="_blank" rel="noreferrer">Schema.org 官方词表规范<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                </div></div>
+                <div class="evidence-link-group"><span class="evidence-group-label">官方工具</span><div class="evidence-links">
+                  <a href="https://search.google.com/test/rich-results" target="_blank" rel="noreferrer">Google 富媒体搜索结果测试（Rich Results Test）<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://validator.schema.org/" target="_blank" rel="noreferrer">Schema Markup Validator 官方验证器<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                </div></div>
+                <div class="evidence-link-group"><span class="evidence-group-label">行业参考</span><div class="evidence-links">
+                  <a href="https://www.semrush.com/blog/schema-markup/" target="_blank" rel="noreferrer">Semrush：Schema Markup 指南<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://ahrefs.com/blog/schema-markup/" target="_blank" rel="noreferrer">Ahrefs：Schema Markup 指南<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                </div></div>
               </div>
             </li>
             <li class="evidence-item" data-evidence-dimension="performance">
-              <div class="evidence-head"><span class="evidence-title">性能体验（{{ seo_weights.performance }}%）</span><span class="evidence-source">Google PageSpeed Insights API v5 · CrUX P75</span></div>
-              <p class="evidence-desc">真实用户体验（移动端 2 分 + 桌面端 2 分）直接调用 <strong>Google PageSpeed Insights API v5</strong> 获取 <strong>URL 级 CrUX 真实用户 28 天 P75 数据</strong>，严格采用 Google 官方 Core Web Vitals 阈值（<strong>LCP ≤ 2.5s / 4.0s</strong>、<strong>INP ≤ 200ms / 500ms</strong>、<strong>CLS ≤ 0.1 / 0.25</strong>），拒绝 Origin 域级回退，缺失 URL 样本时标为待核验；配合服务端 HTML 响应耗时（TTFB）、渲染阻塞资源、图片懒加载/尺寸防抖动与 HTML 体量检查构成完整诊断。</p>
-              <div class="evidence-links">
-                <a href="https://developers.google.com/speed/docs/insights/v5/get-started" target="_blank" rel="noreferrer">Google PageSpeed Insights API v5 文档<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
-                <a href="https://developers.google.com/search/docs/appearance/core-web-vitals" target="_blank" rel="noreferrer">Google 核心网页指标（Core Web Vitals）<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
-                <a href="https://web.dev/articles/vitals" target="_blank" rel="noreferrer">web.dev：LCP / INP / CLS 官方阈值<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
-                <a href="https://developer.chrome.com/docs/crux" target="_blank" rel="noreferrer">Chrome 用户体验报告（CrUX）说明<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
-                <a href="https://web.dev/articles/ttfb" target="_blank" rel="noreferrer">web.dev：TTFB 响应耗时指南<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
-                <a href="https://web.dev/articles/lcp-lazy-loading" target="_blank" rel="noreferrer">web.dev：LCP 图片懒加载优化<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+              <div class="evidence-head"><span class="evidence-title">性能体验（{{ seo_weights.performance }}%）</span><span class="evidence-source">Google PageSpeed Insights API v5 · CrUX P75 · Semrush / Ahrefs</span></div>
+              <p class="evidence-desc">真实用户体验（移动端 2 分 + 桌面端 2 分）直接调用 <strong>Google PageSpeed Insights API v5</strong> 获取 <strong>URL 级 CrUX 真实用户 28 天 P75 数据</strong>，严格采用 Google 官方 Core Web Vitals 阈值（<strong>LCP ≤ 2.5s / 4.0s</strong>、<strong>INP ≤ 200ms / 500ms</strong>、<strong>CLS ≤ 0.1 / 0.25</strong>），拒绝 Origin 域级回退，缺失 URL 样本时标为待核验；配合服务端 HTML 响应耗时（TTFB）、渲染阻塞资源、图片懒加载/尺寸防抖动与 HTML 体量检查构成完整诊断，并可通过 PageSpeed Insights 在线工具独立复测。</p>
+              <div class="evidence-link-groups">
+                <div class="evidence-link-group"><span class="evidence-group-label">官方工具</span><div class="evidence-links">
+                  <a href="https://pagespeed.web.dev/" target="_blank" rel="noreferrer">Google PageSpeed Insights 在线检测工具<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://developers.google.com/speed/docs/insights/v5/get-started" target="_blank" rel="noreferrer">Google PageSpeed Insights API v5 文档<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://developer.chrome.com/docs/crux" target="_blank" rel="noreferrer">Chrome 用户体验报告（CrUX）说明<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                </div></div>
+                <div class="evidence-link-group"><span class="evidence-group-label">官方规范</span><div class="evidence-links">
+                  <a href="https://developers.google.com/search/docs/appearance/core-web-vitals" target="_blank" rel="noreferrer">Google 核心网页指标（Core Web Vitals）<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://web.dev/articles/vitals" target="_blank" rel="noreferrer">web.dev：LCP / INP / CLS 官方阈值<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://web.dev/articles/ttfb" target="_blank" rel="noreferrer">web.dev：TTFB 响应耗时指南<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://web.dev/articles/lcp-lazy-loading" target="_blank" rel="noreferrer">web.dev：LCP 图片懒加载优化<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                </div></div>
+                <div class="evidence-link-group"><span class="evidence-group-label">行业参考</span><div class="evidence-links">
+                  <a href="https://www.semrush.com/blog/core-web-vitals/" target="_blank" rel="noreferrer">Semrush：Core Web Vitals 优化指南<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://ahrefs.com/blog/core-web-vitals/" target="_blank" rel="noreferrer">Ahrefs：Core Web Vitals 指南<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                </div></div>
               </div>
             </li>
             <li class="evidence-item" data-evidence-dimension="ai_search">
-              <div class="evidence-head"><span class="evidence-title">AI 搜索支持（{{ seo_weights.ai_search }}%）</span><span class="evidence-source">Google AI 搜索 · OpenAI / Anthropic / Perplexity 爬虫规范</span></div>
-              <p class="evidence-desc">依据 Google AI 搜索功能说明及各平台公开爬虫文档：区分 AI 检索爬虫（<code>OAI-SearchBot</code>、<code>PerplexityBot</code>、<code>Claude-SearchBot</code>、<code>ChatGPT-User</code>）与模型训练爬虫（<code>GPTBot</code>、<code>ClaudeBot</code>、<code>Google-Extended</code>、<code>Applebot-Extended</code>，训练爬虫仅在矩阵中透明展示不扣分），并核对 <code>noai</code>/<code>nosnippet</code>/<code>max-snippet:0</code> 与 <code>Content-Signal</code> 限制；同步评估首句直答、问答/摘要块、来源引用、自包含段落与品牌主体信息。</p>
-              <div class="evidence-links">
-                <a href="https://developers.google.com/search/docs/appearance/ai-features" target="_blank" rel="noreferrer">Google AI 功能与您的网站<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
-                <a href="https://developers.openai.com/api/docs/bots" target="_blank" rel="noreferrer">OpenAI 官方爬虫说明<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
-                <a href="https://support.claude.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler" target="_blank" rel="noreferrer">Anthropic 官方爬虫说明<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
-                <a href="https://docs.perplexity.ai/docs/resources/perplexity-crawlers" target="_blank" rel="noreferrer">Perplexity 官方爬虫说明<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
-                <a href="https://contentsignals.org/" target="_blank" rel="noreferrer">Content Signals 规范<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+              <div class="evidence-head"><span class="evidence-title">AI 搜索支持（{{ seo_weights.ai_search }}%）</span><span class="evidence-source">Google AI 搜索 · 主流 AI 爬虫规范 · Semrush / Ahrefs AI 研究报告</span></div>
+              <p class="evidence-desc">依据 Google AI 搜索功能说明及各平台公开爬虫文档：区分 AI 检索爬虫（<code>OAI-SearchBot</code>、<code>PerplexityBot</code>、<code>Claude-SearchBot</code>、<code>ChatGPT-User</code>）与模型训练爬虫（<code>GPTBot</code>、<code>ClaudeBot</code>、<code>Google-Extended</code>、<code>Applebot-Extended</code>，训练爬虫仅在矩阵中透明展示不扣分），并核对 <code>noai</code>/<code>nosnippet</code>/<code>max-snippet:0</code> 与 <code>Content-Signal</code> 限制；结合 Semrush 与 Ahrefs 关于 AI Overviews 触发规律、流量变化及品牌提及相关性的研究报告，评估首句直答、问答/摘要块、来源引用、自包含段落与品牌主体信息。</p>
+              <div class="evidence-link-groups">
+                <div class="evidence-link-group"><span class="evidence-group-label">官方规范</span><div class="evidence-links">
+                  <a href="https://developers.google.com/search/docs/appearance/ai-features" target="_blank" rel="noreferrer">Google AI 功能与您的网站<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://developers.openai.com/api/docs/bots" target="_blank" rel="noreferrer">OpenAI 官方爬虫说明<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://support.claude.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler" target="_blank" rel="noreferrer">Anthropic 官方爬虫说明<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://docs.perplexity.ai/docs/resources/perplexity-crawlers" target="_blank" rel="noreferrer">Perplexity 官方爬虫说明<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://contentsignals.org/" target="_blank" rel="noreferrer">Content Signals 规范<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                </div></div>
+                <div class="evidence-link-group"><span class="evidence-group-label">行业报告</span><div class="evidence-links">
+                  <a href="https://www.semrush.com/blog/semrush-ai-overviews-study/" target="_blank" rel="noreferrer">Semrush：AI Overviews 专题研究报告<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://www.semrush.com/blog/ai-search-seo-traffic-study/" target="_blank" rel="noreferrer">Semrush：AI 搜索对 SEO 流量影响研究<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://ahrefs.com/blog/ai-overview-brand-correlation/" target="_blank" rel="noreferrer">Ahrefs：AI Overviews 品牌曝光相关性研究<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                  <a href="https://ahrefs.com/blog/ai-overviews-reduce-clicks/" target="_blank" rel="noreferrer">Ahrefs：AI Overviews 对自然点击率影响研究<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                </div></div>
               </div>
             </li>
           </ul>
-          <p class="doc-note">上述技术标准与指标阈值均取自对应官方规范，各维度分值分配与权重为本产品的诊断规则。另有 {{ seo_advisories|length }} 项不计分辅助复核（关键词相关性、重复词风险、移动端首屏前 3 秒弹窗、第三方品牌主页线索及可选 <code>llms.txt</code>）随诊断结果一并输出供人工核验；接口支持按 URL 或路径传入可选 <code>target_keywords</code>，如 <code>{"/de/solarbank/": ["AC Speicher"]}</code>。</p>
+          <p class="doc-note">口径说明：检测规则与指标阈值以 Google 官方文档、官方工具/接口（PageSpeed Insights API v5 / CrUX）及各平台公开规范为准；Semrush 与 Ahrefs 文档/研究报告作为行业方法论交叉印证（不直接调用其评分）；各维度权重与单项满分分配为本产品的诊断规则。另有 {{ seo_advisories|length }} 项不计分辅助复核（关键词相关性、重复词风险、移动端首屏前 3 秒弹窗、第三方品牌主页线索及可选 <code>llms.txt</code>）随诊断结果一并输出供人工核验；接口支持按 URL 或路径传入可选 <code>target_keywords</code>，如 <code>{"/de/solarbank/": ["AC Speicher"]}</code>。</p>
         </details>
         <p class="doc-note">渲染对照、移动布局与弹窗检查需启用 <code>ALLOW_PLAYWRIGHT</code> 并安装 Chromium。移动端、桌面端真实体验检查需设置 <code>SEO_PSI_ENABLED=true</code> 或提供 <code>PAGESPEED_API_KEY</code>；目标 URL 缺少 CrUX 样本时标为待核验。</p>
       </section>

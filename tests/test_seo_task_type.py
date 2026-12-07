@@ -71,12 +71,36 @@ def test_seo_scoring_docs_include_official_evidence_basis_for_every_dimension() 
     for item in items:
         links = [a["href"] for a in item.select("a[href]")]
         assert links and all(href.startswith("https://") for href in links)
+        assert any("semrush.com/" in href for href in links)
+        assert any("ahrefs.com/" in href for href in links)
     hrefs = {a["href"] for a in details.select("a[href]")}
+    assert "https://pagespeed.web.dev/" in hrefs
     assert "https://developers.google.com/speed/docs/insights/v5/get-started" in hrefs
     assert "https://developers.google.com/search/docs/appearance/core-web-vitals" in hrefs
+    assert "https://search.google.com/test/rich-results" in hrefs
     assert "https://developers.google.com/search/docs/appearance/structured-data/intro-structured-data" in hrefs
     assert "https://developers.google.com/search/docs/appearance/structured-data/sd-policies" in hrefs
     assert "https://developers.google.com/search/docs/appearance/ai-features" in hrefs
+    assert "https://www.semrush.com/blog/semrush-ai-overviews-study/" in hrefs
+    assert "https://ahrefs.com/blog/ai-overview-brand-correlation/" in hrefs
+
+
+def test_seo_scoring_docs_include_formula_and_calculation_rules() -> None:
+    docs = BeautifulSoup(TestClient(app).get("/api-doc").text, "html.parser")
+    section = docs.select_one("#seo-scoring")
+    formula = section.select_one(".scoring-formula")
+    assert formula is not None
+    assert formula.select_one("strong").get_text(strip=True) == "SEO 总分"
+    assert formula.select_one("p").get_text(strip=True) == "Σ（维度分 × 维度权重）"
+    formula_note = formula.select_one("span").get_text(" ", strip=True)
+    assert "维度分 = 维度已确认得分 ÷ 维度适用满分 × 100" in formula_note
+    assert "单项得分 = 基础满分 × 已核验样本得分之和 ÷ 适用样本数" in formula_note
+    headings = [node.get_text(strip=True) for node in section.select("h3.subheading")]
+    assert "计分与汇总规则" in headings
+    rules_text = section.get_text(" ", strip=True)
+    assert "earned = 基础满分 × Σ(已核验样本得分) ÷ 适用样本数" in rules_text
+    assert "score_range.min" in rules_text
+    assert "score_range.max" in rules_text
 
 
 def test_task_service_exposes_seo_step_order() -> None:
