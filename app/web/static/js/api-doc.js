@@ -189,6 +189,36 @@
   dimension.addEventListener('change', filterChecks);
   document.querySelector('.checklist-controls').hidden = false;
 
+  const crawlerSearch = document.querySelector('#crawler-platform-search');
+  const crawlerGroup = document.querySelector('#crawler-platform-group');
+  const crawlerTable = document.querySelector('#crawler-platform-table');
+  if (crawlerSearch && crawlerGroup && crawlerTable) {
+    const crawlerRows = [...crawlerTable.querySelectorAll('tbody tr[data-crawler-platform]')];
+    const crawlerRecords = crawlerRows.map((row) => ({
+      row,
+      text: row.textContent.toLocaleLowerCase(),
+      group: row.dataset.crawlerGroup || '',
+    }));
+    const crawlerEmpty = document.querySelector('#crawler-platform-empty');
+    const crawlerCount = document.querySelector('#crawler-platform-count');
+    function filterCrawlerPlatforms() {
+      const query = crawlerSearch.value.trim().toLocaleLowerCase();
+      let visible = 0;
+      crawlerRecords.forEach((record) => {
+        const matches = record.text.includes(query) && (!crawlerGroup.value || record.group === crawlerGroup.value);
+        record.row.hidden = !matches;
+        if (matches) visible += 1;
+      });
+      if (crawlerEmpty) crawlerEmpty.hidden = visible !== 0;
+      if (crawlerCount) {
+        crawlerCount.textContent = visible === crawlerRows.length ? `${crawlerRows.length} 个平台` : `${visible} / ${crawlerRows.length} 个平台`;
+      }
+    }
+    crawlerSearch.addEventListener('input', filterCrawlerPlatforms);
+    crawlerGroup.addEventListener('change', filterCrawlerPlatforms);
+    document.querySelector('.crawler-controls').hidden = false;
+  }
+
   document.querySelectorAll('[data-evidence-expandable]').forEach((container) => {
     const toggle = container.querySelector('[data-evidence-toggle]');
     if (!toggle) return;

@@ -23,13 +23,13 @@ google_render_service = GoogleRenderService()
 
 @router.get("/api/v1/crawler/platforms")
 async def crawler_platforms() -> dict:
-    """列出可选平台、爬虫标识、渲染能力和资料来源。"""
+    """列出全部可选平台、分组、抓取标识、渲染能力、身份类别与官方资料来源。"""
     return success_response({"reviewed_on": REVIEWED_ON, "platforms": [asdict(p) for p in PLATFORMS]})
 
 
 @router.post("/api/v1/crawler/test")
 async def test_platform_crawler(payload: CrawlerTestRequest) -> dict:
-    """以所选标识模拟一次公开网页抓取，按平台能力返回渲染结果。"""
+    """以所选平台与爬虫标识模拟公开网页抓取；先核验 robots.txt，支持渲染的平台（google / baidu / bing）另返回 Chromium 渲染结果。"""
     return success_response(await simulate(payload.url, payload.platform, payload.agent))
 
 

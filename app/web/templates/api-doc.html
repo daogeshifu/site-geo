@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="description" content="GEO Audit API 接入文档，包含异步网站审计、任务查询、页面证据、多平台爬虫测试与评分规则。" />
   <title>API 文档 · GEO Audit</title>
-  <link rel="stylesheet" href="/static/css/api-doc.css?v=20261207-seo-evidence-v3" />
-  <script src="/static/js/api-doc.js?v=20261207-seo-evidence-v3" defer></script>
+  <link rel="stylesheet" href="/static/css/api-doc.css?v=20261209-crawler-platforms" />
+  <script src="/static/js/api-doc.js?v=20261209-crawler-platforms" defer></script>
 </head>
 <body>
   <svg class="icon-definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -46,7 +46,7 @@
           <a href="#task-report"><span class="nav-method method-get">GET</span>导出审计报告</a>
           <a href="#page-evidence"><span class="nav-method method-get">GET</span>页面证据与导出</a>
           <a href="#audit-modules"><span class="nav-method method-post">POST</span>单模块调用</a>
-          <a href="#google-crawler"><span class="nav-method method-post">POST</span>爬虫测试</a>
+          <a href="#google-crawler"><span class="nav-method method-post">POST</span>爬虫测试<span class="nav-count">{{ crawler_platforms|length }}</span></a>
         </div>
         <div class="nav-group"><p class="nav-group-title">诊断说明</p><a href="#seo-checklist">检测清单说明<span class="nav-count">26</span></a><a href="#seo-scoring">SEO 评分规则</a><a href="#geo-scoring">GEO 评分规则</a><a href="#sgeo-scoring">SGEO 评分规则</a><a href="#data-sources">数据来源与运行机制</a></div>
       </nav>
@@ -222,15 +222,240 @@
       </section>
 
       <section class="doc-section endpoint-section" id="google-crawler" data-doc-section aria-labelledby="google-crawler-title">
-        <h3 class="endpoint-title" id="google-crawler-title">爬虫测试 API</h3>
-        <div class="endpoint"><span class="method method-get">GET</span><code>/api/v1/crawler/platforms</code></div><p class="endpoint-description">返回平台 ID、可选爬虫标识、渲染配置与来源。</p>
-        <div class="endpoint"><span class="method method-post">POST</span><code>/api/v1/crawler/test</code></div><p class="endpoint-description">提交平台 ID 和公开网页地址。可选的 <code>agent</code> 取该平台的爬虫标识，默认使用第一项。<code>spider</code> 包含原始响应，支持渲染的平台另返回 <code>render</code>。</p>
+        <div class="section-heading">
+          <h3 class="endpoint-title" id="google-crawler-title">爬虫测试 API</h3>
+          <span class="section-note">{{ crawler_platforms|length }} 个平台 · 核对 {{ crawler_reviewed_on }}</span>
+        </div>
+        <p>与 <a href="/crawler-test">在线爬虫测试</a> 使用同一套多平台爬虫目录与模拟抓取服务，覆盖 {{ crawler_groups|join('、') }} {{ crawler_groups|length }} 大分组、共 {{ crawler_platforms|length }} 个平台与 {{ crawler_agent_count }} 个抓取标识；其中 {% for item in crawler_render_platforms %}{{ item.name }}（<code>{{ item.id }}</code>）{% if not loop.last %}、{% endif %}{% endfor %}支持原始 HTTP 抓取与 Playwright Chromium JavaScript 渲染对照。</p>
+
+        <div class="endpoint"><span class="method method-get">GET</span><code>/api/v1/crawler/platforms</code></div>
+        <p class="endpoint-description">动态返回全部支持平台的目录定义，包含平台 <code>id</code>、<code>name</code>、<code>group</code>、<code>identity</code>、<code>description</code>、可选爬虫标识（<code>agents</code>）、渲染配置（<code>render</code>）、官方资料来源（<code>sources</code>）及资料核对日期（<code>reviewed_on</code>）。</p>
+        <details class="reference-details example-details">
+          <summary>平台目录响应结构示意<svg class="icon" aria-hidden="true"><use href="#icon-chevron" /></svg></summary>
+          <div class="code-block"><div class="code-toolbar"><span>JSON</span><span class="code-caption">GET /api/v1/crawler/platforms</span></div><pre><code>{
+  "success": true,
+  "message": "ok",
+  "data": {
+    "reviewed_on": "{{ crawler_reviewed_on }}",
+    "platforms": [
+      {
+        "id": "openai",
+        "name": "OpenAI",
+        "group": "AI 引擎 · 国外",
+        "identity": "公开标识",
+        "description": "可分别模拟 ChatGPT 搜索、用户发起的网页读取和 GPTBot 训练抓取。",
+        "agents": [
+          {
+            "token": "OAI-SearchBot",
+            "purpose": "ChatGPT 搜索",
+            "user_agent": "Mozilla/5.0 ... OAI-SearchBot/1.4; +https://openai.com/searchbot",
+            "robots_user_agent": "Mozilla/5.0 ... OAI-SearchBot/1.4; robots.txt; +https://openai.com/searchbot",
+            "page_headers": [],
+            "usage_token": "",
+            "mobile": false
+          }
+        ],
+        "render": null,
+        "sources": [["OpenAI 爬虫说明", "https://developers.openai.com/api/docs/bots"]]
+      }
+    ]
+  }
+}</code></pre></div>
+        </details>
+
+        <div class="endpoint"><span class="method method-post">POST</span><code>/api/v1/crawler/test</code></div>
+        <p class="endpoint-description">以所选平台与爬虫标识模拟一次公开网页抓取。抓取前先按目标路径校验 <code>robots.txt</code>（重定向时逐跳核验），返回原始响应 <code>spider</code>；支持渲染的平台在取得 HTTP 200 HTML 且渲染标识获 <code>robots.txt</code> 放行后，另返回 Chromium 渲染结果 <code>render</code>。</p>
+
+        <h4 class="subheading">请求参数</h4>
+        <div class="table-wrap" role="region" aria-label="多平台爬虫测试请求参数" tabindex="0">
+          <table class="parameter-table">
+            <thead><tr><th scope="col">参数</th><th scope="col">类型</th><th scope="col">说明</th></tr></thead>
+            <tbody>
+              <tr><th scope="row"><code>url</code><span class="param-required">必填</span></th><td><span class="param-type">string</span></td><td>待检测的公开网页地址（长度 3–2048，仅支持 <code>http://</code> / <code>https://</code>，自动规范化并拦截本地及内网地址）</td></tr>
+              <tr><th scope="row"><code>platform</code><span class="param-required">必填</span></th><td><span class="param-type">string</span></td><td>平台 ID（长度 1–40），取自下方清单或 <code>GET /api/v1/crawler/platforms</code> 的 <code>id</code>，如 <code>"google"</code>、<code>"baidu"</code>、<code>"kimi"</code>、<code>"openai"</code>、<code>"facebook"</code></td></tr>
+              <tr><th scope="row"><code>agent</code></th><td><span class="param-type">string</span></td><td>可选（长度 1–80）；该平台下支持的爬虫标识 <code>token</code>。省略时默认使用该平台 <code>agents</code> 列表第一项；多用途平台（{% for item in crawler_platforms if item.agents|length > 1 %}<code>{{ item.id }}</code>{% if not loop.last %} / {% endif %}{% endfor %}）可按用途切换</td></tr>
+            </tbody>
+          </table>
+        </div>
+
         <div class="code-block"><div class="code-toolbar"><span>JSON</span><span class="code-caption">多平台抓取请求</span></div><pre><code>{
   "url": "https://example.com/",
   "platform": "openai",
   "agent": "OAI-SearchBot"
 }</code></pre></div>
-        <h4>Google 专用接口</h4>
+        <details class="reference-details example-details">
+          <summary>更多平台调用示例（搜索引擎渲染 / 国内 AI / 社媒预览）<svg class="icon" aria-hidden="true"><use href="#icon-chevron" /></svg></summary>
+          <div class="code-block"><div class="code-toolbar"><span>JSON</span><span class="code-caption">按平台与用途调用</span></div><pre><code>// 1. 百度（Baiduspider 原始抓取 + Baiduspider-render 桌面 Chromium 渲染）
+{ "url": "https://example.com/", "platform": "baidu" }
+
+// 2. Kimi（支持切换 Kimi-SearchBot / Kimi-User / KimiBot）
+{ "url": "https://example.com/", "platform": "kimi", "agent": "Kimi-User" }
+
+// 3. Gemini（默认 Googlebot 抓取并单列 Google-Extended 内容使用规则，或切换 Google-GeminiNotebook）
+{ "url": "https://example.com/", "platform": "gemini", "agent": "Googlebot" }
+
+// 4. Facebook（附带 Range: bytes=0-524288 分段预览请求）
+{ "url": "https://example.com/", "platform": "facebook" }</code></pre></div>
+        </details>
+
+        <h4 class="subheading">支持平台与爬虫标识</h4>
+        <p class="doc-note">以下平台列表与 <a href="/crawler-test">爬虫测试页</a> 共享后端目录（资料核对日期 <time>{{ crawler_reviewed_on }}</time>）。点击平台名称可直接打开对应的在线模拟测试页。</p>
+        <div class="checklist-controls crawler-controls" hidden>
+          <label class="checklist-search"><span class="sr-only">搜索爬虫平台或标识</span><input type="search" id="crawler-platform-search" placeholder="搜索平台、platform ID 或 agent 标识" /></label>
+          <label><span class="sr-only">按平台分组筛选</span><select id="crawler-platform-group"><option value="">全部分组</option>{% for group in crawler_groups %}<option value="{{ group }}">{{ group }}</option>{% endfor %}</select></label>
+          <span class="checklist-count" id="crawler-platform-count" role="status" aria-live="polite">{{ crawler_platforms|length }} 个平台</span>
+        </div>
+        <div class="table-wrap" role="region" aria-label="支持模拟检测的爬虫平台与标识清单" tabindex="0">
+          <table class="crawler-platform-table" id="crawler-platform-table">
+            <thead>
+              <tr>
+                <th scope="col">平台 / <code>platform</code></th>
+                <th scope="col">分组</th>
+                <th scope="col">可选 <code>agent</code>（首项默认）</th>
+                <th scope="col">身份与渲染能力</th>
+                <th scope="col">模拟说明与资料来源</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in crawler_platforms %}
+              <tr data-crawler-platform="{{ item.id }}" data-crawler-group="{{ item.group }}" data-crawler-render="{{ 'true' if item.render else 'false' }}">
+                <td>
+                  <div class="crawler-platform-cell">
+                    <a class="crawler-platform-name" href="/crawler-test/{{ item.id }}">{{ item.name }}</a>
+                    <code class="crawler-platform-id">{{ item.id }}</code>
+                  </div>
+                </td>
+                <td><span class="crawler-group-label">{{ item.group }}</span></td>
+                <td>
+                  <ul class="crawler-agent-list">
+                    {% for agent in item.agents %}
+                    <li data-crawler-agent="{{ agent.token }}">
+                      <code>{{ agent.token }}</code>
+                      <span class="crawler-agent-purpose">{{ agent.purpose }}</span>
+                      {% if item.agents|length > 1 and loop.first %}<span class="crawler-tag">默认</span>{% endif %}
+                      {% if agent.mobile %}<span class="crawler-tag">移动</span>{% endif %}
+                      {% if agent.robots_user_agent %}<span class="crawler-tag">robots 专用 UA</span>{% endif %}
+                      {% if agent.usage_token %}<span class="crawler-tag">内容使用 {{ agent.usage_token }}</span>{% endif %}
+                      {% for h_name, h_val in agent.page_headers %}{% if h_name|lower == 'range' %}<span class="crawler-tag">Range {{ h_val }}</span>{% endif %}{% endfor %}
+                    </li>
+                    {% endfor %}
+                  </ul>
+                </td>
+                <td>
+                  <div class="crawler-capability">
+                    <span class="crawler-identity{% if item.identity != '公开标识' %} is-approx{% endif %}">{{ item.identity }}</span>
+                    {% if item.render %}
+                    <span class="crawler-render-badge is-supported">抓取 + Chromium 渲染</span>
+                    <span class="crawler-render-agent">渲染标识：<code>{{ item.render.token }}</code></span>
+                    {% else %}
+                    <span class="crawler-render-badge">仅原始 HTTP 抓取</span>
+                    {% endif %}
+                  </div>
+                </td>
+                <td>
+                  <p class="crawler-desc">{{ item.description }}</p>
+                  <div class="crawler-sources">
+                    {% for label, link in item.sources %}
+                    <a href="{{ link }}" target="_blank" rel="noreferrer">{{ label }}<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
+                    {% endfor %}
+                  </div>
+                </td>
+              </tr>
+              {% endfor %}
+              <tr class="checklist-empty" id="crawler-platform-empty" hidden><td colspan="5">没有匹配的平台或爬虫标识，请更换关键词或切换分组。</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h4 class="subheading">响应字段与执行机制</h4>
+        <div class="table-wrap" role="region" aria-label="多平台爬虫测试响应字段" tabindex="0">
+          <table class="parameter-table">
+            <thead><tr><th scope="col">字段</th><th scope="col">类型</th><th scope="col">说明</th></tr></thead>
+            <tbody>
+              <tr><th scope="row"><code>platform</code> / <code>agent</code></th><td><span class="param-type">string</span></td><td>实际执行的平台 ID 与抓取标识 <code>token</code></td></tr>
+              <tr><th scope="row"><code>identity</code></th><td><span class="param-type">string</span></td><td>身份类别：<code>公开标识</code>、<code>关联爬虫参考</code>、<code>公开名称模拟</code> 或 <code>通用预览</code></td></tr>
+              <tr><th scope="row"><code>url</code></th><td><span class="param-type">string</span></td><td>规范化后的目标 URL</td></tr>
+              <tr><th scope="row"><code>spider</code></th><td><span class="param-type">object</span></td><td>原始 HTTP 抓取结果，含 <code>status</code>（<code>passed</code> / <code>failed</code> / <code>skipped</code>）、<code>robots</code>（含 <code>allowed</code> / <code>matched</code> / <code>detail</code>，Gemini <code>Googlebot</code> 另含 <code>content_use</code> 反映 <code>Google-Extended</code> 规则）、<code>request</code>（状态码、实际请求头、部分响应头、重定向链、耗时与字节数）、<code>is_html</code>、<code>raw_html</code>（文本响应，上限 2 MB）、<code>truncated</code> 与 <code>content</code>（HTML 标题、H1、Canonical、索引指令、正文预览与站内链接数）；被 <code>robots.txt</code> 拦截或网络异常时返回 <code>reason</code>、<code>observed_responses</code> 及 <code>attempted_request</code></td></tr>
+              <tr><th scope="row"><code>render</code></th><td><span class="param-type">object</span></td><td>仅支持渲染的平台（{% for item in crawler_render_platforms %}<code>{{ item.id }}</code>{% if not loop.last %} / {% endif %}{% endfor %}）返回；需 <code>spider</code> 取得 HTTP 200 HTML 且渲染标识通过 <code>robots.txt</code> 核验后执行 Playwright Chromium 渲染（否则 <code>status="skipped"</code>），包含 <code>status</code>（<code>passed</code> / <code>warning</code> / <code>failed</code> / <code>skipped</code>）、<code>engine</code>、<code>user_agent</code>、<code>request</code>、<code>comparison</code>（词数/正文/内链/标题/H1 差异）、<code>rendered_content</code>、<code>rendered_html</code>（上限 2 MB）、<code>diagnostics</code>（脚本/控制台/资源异常）与 <code>robots</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <details class="reference-details example-details">
+          <summary>多平台抓取响应结构示意<svg class="icon" aria-hidden="true"><use href="#icon-chevron" /></svg></summary>
+          <div class="code-block"><div class="code-toolbar"><span>JSON</span><span class="code-caption">POST /api/v1/crawler/test 响应示意</span></div><pre><code>{
+  "success": true,
+  "message": "ok",
+  "data": {
+    "platform": "google",
+    "agent": "Googlebot",
+    "identity": "公开标识",
+    "url": "https://example.com/",
+    "spider": {
+      "status": "passed",
+      "request": {
+        "requested_url": "https://example.com/",
+        "final_url": "https://example.com/",
+        "status_code": 200,
+        "outcome": "success",
+        "headers": { "User-Agent": "...", "Accept": "*/*", "Accept-Encoding": "gzip, deflate" },
+        "response_headers": { "content-type": "text/html; charset=utf-8" },
+        "redirect_chain": [],
+        "response_time_ms": 182,
+        "size_bytes": 12480
+      },
+      "robots": {
+        "url": "https://example.com/robots.txt",
+        "target": "https://example.com/",
+        "token": "Googlebot",
+        "allowed": true,
+        "status_code": 200,
+        "matched": "*",
+        "detail": "匹配 * 规则，允许抓取当前路径。"
+      },
+      "is_html": true,
+      "raw_html": "&lt;!doctype html&gt;...",
+      "truncated": false,
+      "content": {
+        "title": "Example Domain",
+        "h1": "Example Domain",
+        "h1_count": 1,
+        "canonical": "https://example.com/",
+        "directives": [],
+        "word_count": 28,
+        "body_text_length": 156,
+        "body_text_preview": "...",
+        "internal_link_count": 1
+      }
+    },
+    "render": {
+      "status": "passed",
+      "engine": "Playwright Chromium",
+      "user_agent": "...",
+      "request": { "status_code": 200, "render_time_ms": 940, "network_idle_timed_out": false },
+      "comparison": {
+        "initial_word_count": 28,
+        "rendered_word_count": 28,
+        "word_delta": 0,
+        "body_text_delta": 0,
+        "initial_truncated": false
+      },
+      "rendered_content": { "title": "Example Domain", "h1": "Example Domain", "body_text_length": 156 },
+      "rendered_html": { "label": "JavaScript 渲染后 HTML", "html": "...", "html_bytes": 12510, "truncated": false, "capture_state": "network_idle" },
+      "diagnostics": { "page_errors": [], "console_errors": [], "failed_resources": [], "http_errors": [], "blocked_private_resources": [] },
+      "robots": { "token": "Googlebot", "allowed": true }
+    }
+  }
+}</code></pre></div>
+        </details>
+        <dl class="response-notes">
+          <div><dt><code>400</code></dt><dd>目标 URL 格式无效、非 HTTP(S)、域名无法解析或指向本地/内网地址。</dd></div>
+          <div><dt><code>422</code></dt><dd>未知的 <code>platform</code>，或该平台不支持所传 <code>agent</code> 标识。</dd></div>
+          <div><dt><code>502</code></dt><dd>重定向超过 5 次。</dd></div>
+        </dl>
+        <p class="doc-note"><strong>模拟边界与运行说明</strong>：多平台接口如实返回目标站点对所选标识的响应（遇到 <code>403</code> / <code>429</code> 或 WAF 拦截时不回退普通浏览器 UA）；原始响应与渲染 DOM 源码各自最多读取 2 MB 并标记 <code>truncated</code>；Googlebot 与 bingbot 的 Chrome 版本按本地 Chromium 填写（无渲染环境使用固定样本），百度渲染阶段会以 <code>Baiduspider-render</code> 独立核验 <code>robots.txt</code>；启用渲染需服务端设置 <code>ALLOW_PLAYWRIGHT=true</code> 并安装 Chromium。所有请求均由当前工具服务器发起，不代表各平台官方 IP。</p>
+
+        <h4 class="subheading">Google 专用接口（含诊断评分与对照回退）</h4>
+        <p class="doc-note">与上方多平台如实模拟接口不同，以下 Google 专用接口除抓取与渲染外，额外提供评分（<code>score</code>）、检查项（<code>checks</code>）、问题清单（<code>issues</code>）、渲染模式总览（<code>overview</code>），并在模拟 Googlebot 遭遇 WAF 拦截时提供普通浏览器对照回退。</p>
         <div class="endpoint"><span class="method method-post">POST</span><code>/api/v1/google-crawler/googlebot</code></div><p class="endpoint-description">检查 robots.txt、HTTP 状态、索引指令和初始 HTML。</p>
         <div class="endpoint"><span class="method method-post">POST</span><code>/api/v1/google-crawler/google-render</code></div><p class="endpoint-description">运行抓取前置检查与 Chromium JavaScript 渲染诊断。</p>
         <div class="endpoint"><span class="method method-post">POST</span><code>/api/v1/google-crawler/test</code></div><p class="endpoint-description">一次返回 Googlebot 与 Google Render 两项结果。</p>

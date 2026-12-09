@@ -9,7 +9,7 @@ from app.core.exceptions import AppError
 from app.main import app
 from app.services.crawlers import http as crawler_http
 from app.services.crawlers import simulation
-from app.services.crawlers.catalog import BY_ID, GROUPS, PLATFORMS
+from app.services.crawlers.catalog import BY_ID, GROUPS, PLATFORMS, REVIEWED_ON
 from app.services.crawlers.http import MAX_HTML_BYTES
 
 client = TestClient(app)
@@ -56,6 +56,48 @@ def test_directory_detail_and_navigation_agree_on_platforms():
         assert not detail.select_one("#checklist-body")
         assert platform.sources[0][1] in [link["href"] for link in detail.select(".sources a")]
     assert client.get("/crawler-test/unknown").status_code == 404
+
+
+def test_api_doc_crawler_section_matches_platform_catalog():
+    docs = BeautifulSoup(client.get("/api-doc").text, "html.parser")
+    section = docs.select_one("#google-crawler")
+    assert section is not None
+    assert REVIEWED_ON in section.get_text()
+    assert f"{len(PLATFORMS)} 个平台" in section.get_text()
+    assert [
+        opt.get_text(strip=True)
+        for opt in section.select("#crawler-platform-group option")
+        if opt.get("value")
+    ] == list(GROUPS)
+    rows = section.select("#crawler-platform-table tbody tr[data-crawler-platform]")
+    assert [row["data-crawler-platform"] for row in rows] == [p.id for p in PLATFORMS]
+    for row, platform in zip(rows, PLATFORMS, strict=True):
+        assert row["data-crawler-group"] == platform.group
+        assert row["data-crawler-render"] == ("true" if platform.render else "false")
+        link = row.select_one(".crawler-platform-name")
+        assert link is not None and link["href"] == f"/crawler-test/{platform.id}"
+        assert link.get_text(strip=True) == platform.name
+        assert row.select_one(".crawler-platform-id").get_text(strip=True) == platform.id
+        assert [li["data-crawler-agent"] for li in row.select("[data-crawler-agent]")] == [
+            agent.token for agent in platform.agents
+        ]
+        row_text = row.get_text(" ", strip=True)
+        assert platform.identity in row_text
+        assert platform.description in row_text
+        if platform.render:
+            assert platform.render.token in row_text
+        source_hrefs = {a["href"] for a in row.select(".crawler-sources a[href]")}
+        assert {href for _, href in platform.sources}.issubset(source_hrefs)
+
+
+def test_openapi_describes_multi_platform_crawler_endpoints():
+    schema = client.get("/openapi.json").json()
+    assert "/api/v1/crawler/platforms" in schema["paths"]
+    assert "/api/v1/crawler/test" in schema["paths"]
+    crawler_req = schema["components"]["schemas"]["CrawlerTestRequest"]
+    platform_desc = crawler_req["properties"]["platform"]["description"]
+    for platform in PLATFORMS:
+        assert platform.id in platform_desc
 
 
 @pytest.mark.asyncio

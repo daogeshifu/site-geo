@@ -57,6 +57,9 @@ async def api_doc_page(request: Request) -> HTMLResponse:
     return templates.TemplateResponse(request=request, name=API_DOC_TEMPLATE_PATH.name, context={
         "seo_version": SEO_SCORING_VERSION, "seo_rules": RULES, "seo_names": DIMENSION_NAMES,
         "seo_weights": WEIGHT_PERCENT, "seo_rule_count": RULE_COUNT, "seo_advisories": ADVISORIES,
+        "crawler_groups": GROUPS, "crawler_platforms": PLATFORMS, "crawler_reviewed_on": REVIEWED_ON,
+        "crawler_agent_count": sum(len(platform.agents) for platform in PLATFORMS),
+        "crawler_render_platforms": tuple(platform for platform in PLATFORMS if platform.render is not None),
     })
 
 

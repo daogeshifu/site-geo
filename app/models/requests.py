@@ -16,6 +16,9 @@ from app.models.audit import (
     VisibilityAuditResult,
 )
 from app.models.discovery import DiscoveryResult
+from app.services.crawlers.catalog import PLATFORMS
+
+_CRAWLER_PLATFORM_IDS = "、".join(platform.id for platform in PLATFORMS)
 
 # 审计模式：standard（规则驱动）或 premium（LLM 增强）
 AuditMode = Literal["standard", "premium"]
@@ -75,14 +78,32 @@ class UrlRequest(BaseModel):
 class GoogleCrawlerTestRequest(BaseModel):
     """Googlebot / Google Render 同步检测请求。"""
 
-    url: str = Field(..., min_length=3, max_length=2048)
+    url: str = Field(
+        ...,
+        min_length=3,
+        max_length=2048,
+        description="待检测的公开 HTTP/HTTPS 网页地址（自动规范化并拦截本地及内网地址）",
+        examples=["https://example.com/"],
+    )
 
 
 class CrawlerTestRequest(GoogleCrawlerTestRequest):
-    """选择目录中的平台及其抓取标识。"""
+    """多平台爬虫模拟检测请求，选择目录中的平台及其抓取标识。"""
 
-    platform: str = Field(..., min_length=1, max_length=40)
-    agent: str | None = Field(default=None, min_length=1, max_length=80)
+    platform: str = Field(
+        ...,
+        min_length=1,
+        max_length=40,
+        description=f"平台 ID，来自 GET /api/v1/crawler/platforms，当前支持：{_CRAWLER_PLATFORM_IDS}",
+        examples=["openai"],
+    )
+    agent: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=80,
+        description="可选，该平台支持的爬虫标识 token；省略时默认使用该平台 agents 列表第一项",
+        examples=["OAI-SearchBot"],
+    )
 
 
 class AuditModuleRequest(UrlRequest):
