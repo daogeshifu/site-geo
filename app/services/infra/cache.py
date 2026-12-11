@@ -70,7 +70,12 @@ class CacheService:
             task_schema_version = (f"{SEO_SCORING_VERSION}|render={int(settings.allow_playwright)}"
                                    f"|psi={int(bool(settings.seo_psi_enabled or settings.pagespeed_api_key))}|keywords={keywords}")
         elif task_type in {"site_geo_only_audit", "site_geo_audit"}:
-            task_schema_version = f"{SGEO_SCORING_VERSION + '-source-' if task_type == 'site_geo_audit' else ''}{GEO_SCORING_VERSION}-extraction-v2-render-{int(settings.allow_playwright)}"
+            kw_suffix = (
+                f"|keywords={json.dumps(target_keywords, sort_keys=True, ensure_ascii=False)}"
+                if task_type == "site_geo_audit" and target_keywords
+                else ""
+            )
+            task_schema_version = f"{SGEO_SCORING_VERSION + '-source-' if task_type == 'site_geo_audit' else ''}{GEO_SCORING_VERSION}-extraction-v2-render-{int(settings.allow_playwright)}{kw_suffix}"
         raw_key = (
             f"{task_type}|schema={task_schema_version}|{scope_key}|{mode}|{provider}|{model}"
             f"|full={int(full_audit)}|pages={normalized_pages}|lang={feedback_lang}|target_locale={target_locale or 'auto'}"

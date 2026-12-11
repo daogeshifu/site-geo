@@ -1,4 +1,4 @@
-const PREFIX = 'geo-audit-report:v19-unified-collapsible:';
+const PREFIX = 'geo-audit-report:v21-sgeo-v3:';
 
 const keyFor = (task, lang) => task?.task_id && task.status === 'completed'
   ? `${PREFIX}${task.task_id}:${lang}:${task.updated_at || task.completed_at || task.status}` : null;

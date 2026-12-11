@@ -6,12 +6,12 @@ import { renderSiteAuditReport } from '../app/web/static/js/demo/site-report.js'
 import { getCachedReportHtml, setCachedReportHtml } from '../app/web/static/js/demo/report-cache.js';
 
 const definitions = [
-  ['access', .20, [1, 2, 3, 4, 25, 27, 28, 29]],
+  ['access', .20, [1, 2, 3, 25, 27, 28, 29]],
   ['discovery', .15, [5, 6, 7, 8, 24, 26]],
-  ['extraction', .15, [9, 10, 11]],
-  ['answers', .25, [12, 13, 14, 15, 16]],
-  ['trust', .15, [17, 18, 19, 20]],
-  ['semantics', .10, [21, 22, 23, 30]]
+  ['extraction', .18, [9, 10, 31, 11]],
+  ['semantics', .12, [21, 22, 23, 30]],
+  ['answers', .20, [12, 13, 14, 15, 32, 16]],
+  ['trust', .15, [17, 18, 19, 20]]
 ];
 function fixture() {
   const dimensions = Object.fromEntries(definitions.map(([key, weight, ids]) => [key, {
@@ -23,9 +23,10 @@ function fixture() {
       impact: 'Unified impact', recommendation: 'Unified remedy', acceptance_criteria: 'Verified on affected pages' }))
   }]));
   return { sgeo: { score: 74.6, status: 'blocked', readiness_status: 'blocked', provisional: true,
-    scoring_version: 'onsite-sgeo-v1', score_range: [63, 82], coverage: { evidence_coverage: .8, blocked_pages: 1 },
+    scoring_version: 'onsite-sgeo-v3', score_range: [63, 82], coverage: { evidence_coverage: .8, blocked_pages: 1 },
     dimensions, pages: [{ url: 'https://example.com/', score: 74.6, status: 'blocked', dimensions }],
-    blockers: [{ url: 'https://example.com/', check_id: 'SGEO-002', reason: 'Unified blocker' }] },
+    blockers: [{ url: 'https://example.com/', check_id: 'SGEO-002', reason: 'Unified blocker' }],
+    advisories: [{ key: 'analytics', title: 'GA4 / GTM 与 GSC 数据监测', status: 'review', note: 'GA4 已识别', evidence: [] }] },
     summary: { summary: 'Unified SGEO summary' } };
 }
 function render(result, lang = 'zh') {
@@ -41,11 +42,12 @@ test('SGEO renders one score, one radar and six integrated dimensions in both la
     const data = buildDiagnosticData(result, lang);
     const html = render(result, lang);
     assert.equal(data.dimensions.length, 6);
-    assert.equal(data.checks.length, 30);
+    assert.equal(data.checks.length, 31);
     assert.equal((html.match(/class="dr-score-entry"/g) || []).length, 1);
     assert.equal((html.match(/class="dr-radar"/g) || []).length, 1);
     assert.equal((html.match(/<article class="report-dim-card">/g) || []).length, 6);
-    assert.equal((html.match(/class="dr-coverage-item"/g) || []).length, 30);
+    assert.equal((html.match(/class="dr-coverage-item"/g) || []).length, 31);
+    assert.match(html, /GA4 \/ GTM 与 GSC 数据监测/);
     assert.match(html, /data-report-version="diagnostic-report-v3-sgeo"/);
     assert.match(html, /dr-score-value"><strong>74.6<\/strong>/);
     assert.match(html, /href="\/api-doc#sgeo-scoring"/);
@@ -53,6 +55,24 @@ test('SGEO renders one score, one radar and six integrated dimensions in both la
     assert.doesNotMatch(html, /data-issue-engine|SEO 搜索健康|GEO 站内就绪度|SEO health score|On-site GEO readiness/);
     assert.doesNotMatch(html, /undefined|NaN/);
   }
+  const zhLabels = Object.fromEntries(buildDiagnosticData(result, 'zh').dimensions.map(d => [d.key, d.label]));
+  assert.deepEqual(zhLabels, {
+    access: '可获取：技术SEO',
+    discovery: '可获取：索引与站内架构',
+    extraction: '可理解：渲染与内容提取',
+    semantics: '可理解：结构化数据与TDK',
+    answers: '可引用：内容SEO与答案适配',
+    trust: '可推荐：E-E-A-T与时效'
+  });
+  const enLabels = Object.fromEntries(buildDiagnosticData(result, 'en').dimensions.map(d => [d.key, d.label]));
+  assert.deepEqual(enLabels, {
+    access: 'Retrievable: Technical SEO',
+    discovery: 'Retrievable: Indexing and site architecture',
+    extraction: 'Understandable: Rendering and content extraction',
+    semantics: 'Understandable: Structured data and TDK',
+    answers: 'Citable: Content SEO and answer readiness',
+    trust: 'Recommendable: E-E-A-T and freshness'
+  });
   assert.equal(JSON.stringify(result), original);
 });
 

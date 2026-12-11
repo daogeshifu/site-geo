@@ -1,9 +1,11 @@
 """Unified search and generative-engine readiness, scored from unique checks."""
+from typing import Any
+
 from pydantic import Field
 
 from app.models.geo import GeoAuditResult, GeoPageResult
 
-SGEO_SCORING_VERSION = "onsite-sgeo-v2"
+SGEO_SCORING_VERSION = "onsite-sgeo-v3"
 
 
 class SgeoPageResult(GeoPageResult):
@@ -22,3 +24,4 @@ class SgeoAuditResult(GeoAuditResult):
     scoring_version: str = SGEO_SCORING_VERSION
     score_name: str = "SGEO search readiness"
     pages: list[SgeoPageResult] = Field(default_factory=list)
+    advisories: list[dict[str, Any]] = Field(default_factory=list)

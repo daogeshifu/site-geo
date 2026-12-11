@@ -73,5 +73,10 @@ def render_geo_report(payload: dict) -> str:
                 recommendation = check.recommendation if check.status in {"fail", "partial", "unknown"} else ""
                 lines.append(f"| {check.id} {_cell(check.label)} | {check.max_points} | {check.status} | {_cell(check.value)} | {_cell(json.dumps(check.evidence, ensure_ascii=False))} | {_cell(recommendation)} |")
     lines.extend(["", "## Limits and methodology", "", *[f"- {item}" for item in geo.processing_notes]])
+    advisories = (payload.get("sgeo") or {}).get("advisories") or []
+    if name == "SGEO" and advisories:
+        lines.extend(["", "## Advisory and observation checks (unscored)", "", "| Check | State | Note |", "|---|---|---|"])
+        for row in advisories:
+            lines.append(f"| {_cell(row.get('title') or row.get('key'))} | {_cell(row.get('status'))} | {_cell(row.get('note'))} |")
     lines.extend(["", "## Unscored auxiliary information", "", "```json", json.dumps(geo.auxiliary, ensure_ascii=False, indent=2), "```"])
     return "\n".join(lines)

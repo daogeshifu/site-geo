@@ -6,7 +6,7 @@
 |---|---|---|
 | `site_geo_only_audit` | 网站 GEO 审计，页面首位并默认选中 | 新版站内六维 `onsite-geo-v3`（27项） |
 | `site_seo_audit` | 网站 SEO 审计，API省略类型时的兼容默认 | SEO 六维整数权重，`seo-audit-v3` |
-| `site_geo_audit` | 网站 SGEO 诊断，沿用旧标识 | 六维、30项唯一检查、统一总分，见[SGEO规则](onsite-sgeo-audit.md) |
+| `site_geo_audit` | 网站 SGEO 诊断，沿用旧标识 | 四阶段 × 六维、31项唯一检查 + 6项辅助复核、统一总分（`onsite-sgeo-v3`），见[SGEO规则](onsite-sgeo-audit.md) |
 | `site_content_audit` | 网站内容审计 | 保留单篇内容评分 |
 
 GEO与SGEO不调用外链服务；独立SEO可取得外链支持数据。OG/Twitter卡片保留在SEO技术支持分中；外链保留在SEO品牌权威支持信号中，并非独立一级SEO维度。两者均不参与新版GEO或SGEO。

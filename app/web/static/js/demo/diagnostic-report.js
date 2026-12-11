@@ -296,10 +296,10 @@ function renderSeoRules(rules, lang) {
     ${seoEvidence(row, lang)}</div>${row.status === 'incomplete' ? tx(lang, '部分待核验', 'Partly verified') : chip(row.status, lang)}</li>`).join('')}</ul>`;
 }
 
-function renderSeoAdvisories(seo, lang) {
-  if (!seo?.advisories?.length) return '';
-  return `<section class="report-section">${heading(tx(lang, '辅助检查与人工复核', 'Advisory checks'), tx(lang, '以下检查仅供复核，不计入 SEO 总分。', 'These checks are reported separately from the SEO score.'))}
-    <ul class="dr-dim-checks">${seo.advisories.map(row => `<li><div><strong>${e(row.title)}</strong><p>${e(row.note || '')}</p>${seoEvidence(row, lang)}</div>
+function renderAdvisories(advisories, engineName, lang) {
+  if (!advisories?.length) return '';
+  return `<section class="report-section">${heading(tx(lang, '辅助检查与人工复核', 'Advisory checks'), tx(lang, `以下检查仅供复核与观测，不计入 ${engineName} 总分。`, `These checks are reported separately from the ${engineName} score.`))}
+    <ul class="dr-dim-checks">${advisories.map(row => `<li><div><strong>${e(row.title)}</strong><p>${e(row.note || '')}</p>${seoEvidence(row, lang)}</div>
       <span>${row.status === 'needs_input' ? tx(lang, '需提供目标词', 'Target keywords needed') : row.status === 'review' ? tx(lang, '有证据可复核', 'Evidence for review') : tx(lang, '待核验', 'Unverified')}</span></li>`).join('')}</ul></section>`;
 }
 
@@ -690,7 +690,7 @@ export function renderDiagnosticReport({ task, host, lang = 'zh', setCachedRepor
     ${renderOverview(task, data, lang)}<nav class="dr-nav" aria-label="${tx(lang, '报告目录', 'Report sections')}">${nav.map(([id, label]) => `<a href="#diagnosis-${id}" data-report-nav>${label}</a>`).join('')}</nav>
     ${renderBlockers(data.geo, lang)}
     ${renderIssues(data, lang)}${renderCoverage(data, lang)}${renderEvidenceProfile(data, lang)}
-    ${renderDimensions(data, lang)}${renderSeoAdvisories(data.seo, lang)}${renderActions(data, result, lang)}${renderPlatforms(data, lang)}
+    ${renderDimensions(data, lang)}${renderAdvisories(data.sgeo?.advisories || data.seo?.advisories, data.sgeo ? 'SGEO' : 'SEO', lang)}${renderActions(data, result, lang)}${renderPlatforms(data, lang)}
     ${renderPages(data, lang)}${renderSnapshot(result, lang)}${renderMethod(data, result, lang)}
   </div>`;
   mountDiagnosticReport(host);

@@ -20,20 +20,20 @@ const GEO_DIMENSIONS = {
   trust: ['可推荐：站内可信度与时效性', 'Recommendable: On-site trust and freshness']
 };
 const SGEO_DIMENSIONS = {
-  access: ['可获取：访问、抓取与性能', 'Retrievable: Access, crawling and performance'],
-  discovery: ['可发现：页面发现与索引', 'Discoverable: Discovery and indexing'],
-  extraction: ['可理解：正文读取与信息提取', 'Understandable: Content extraction'],
-  semantics: ['可识别：元数据与实体语义', 'Recognizable: Metadata and entity semantics'],
-  answers: ['可引用：内容价值与答案适配', 'Citable: Content and answer readiness'],
-  trust: ['可信赖：主体、依据与时效', 'Trustworthy: Identity, evidence and freshness']
+  access: ['可获取：技术SEO', 'Retrievable: Technical SEO'],
+  discovery: ['可获取：索引与站内架构', 'Retrievable: Indexing and site architecture'],
+  extraction: ['可理解：渲染与内容提取', 'Understandable: Rendering and content extraction'],
+  semantics: ['可理解：结构化数据与TDK', 'Understandable: Structured data and TDK'],
+  answers: ['可引用：内容SEO与答案适配', 'Citable: Content SEO and answer readiness'],
+  trust: ['可推荐：E-E-A-T与时效', 'Recommendable: E-E-A-T and freshness']
 };
 const SGEO_SUMMARIES = {
-  access: ['HTTP/主域/重定向、AI 检索权限与 WAF 探针、响应速度、移动端视口与图片加载基础。', 'HTTP/host/redirects, AI retrieval & WAF probes, speed, viewport, payload ratio and image loading.'],
-  discovery: ['语义导航、XML Sitemap 质量、Canonical、索引指令、llms.txt/Markdown 与 URL 规范。', 'Semantic navigation, XML Sitemap quality, canonicals, indexing, llms.txt/Markdown and URL hygiene.'],
-  extraction: ['初始 HTML 直出与反 CSR 空壳、语义表格载体完整性，以及原始与渲染 DOM 一致性。', 'Initial HTML anti-CSR extraction, semantic tables and raw/rendered DOM consistency.'],
-  semantics: ['TDK 与语言声明、实体命名与 sameAs 关联、全类型 Schema.org 及多语言 hreflang。', 'TDK & lang, entity names & sameAs links, page-appropriate Schema.org and multilingual hreflang.'],
-  answers: ['单 H1 与主题对应、首段结论/问答摘要、标题层级与自包含段落、任务信息与量化表达。', 'Single H1 & topic focus, prominent answers/Q&A, clean hierarchy, task details and concrete metrics.'],
-  trust: ['责任主体、可追溯出处、机器可读日期/版本/报价与跨页结构化事实一致性。', 'Publisher identity, traceable sources, machine-readable dates/versions/pricing and cross-page consistency.']
+  access: ['HTTP/主域/混合内容、AI 检索与渲染资源放行、WAF 探针、TTFB、移动适配、体量阻塞与图片尺寸防抖。', 'HTTP/host/mixed content, AI & render-asset robots, WAF probes, TTFB, mobile readiness, payload/blocking and image CLS.'],
+  discovery: ['导航内链与坏链/nofollow、Sitemap 目标可用性、Canonical 等价、索引指令、llms.txt/Markdown 与 URL 规范。', 'Navigation/broken links/nofollow, Sitemap target eligibility, canonical equivalence, indexing, llms.txt/Markdown and URL hygiene.'],
+  extraction: ['初始 HTML 直出与反 CSR 空壳、语义表格载体、内容与链接图片 Alt，以及原始与渲染 DOM（含 TDK/Schema）一致性。', 'Initial HTML anti-CSR extraction, semantic tables, image alt text, and raw/rendered DOM parity including TDK and Schema.'],
+  semantics: ['TDK 唯一性与 BCP47 语言一致性、实体 @id/sameAs/BreadcrumbList、Schema.org（兼容 Microdata/RDFa）及 Hreflang 互返。', 'Distinct TDK & BCP47 lang, entity @id/sameAs/BreadcrumbList, Schema.org (with Microdata/RDFa fallback) and hreflang reciprocity.'],
+  answers: ['单 H1 与主题聚焦、首段结论/定义块/问答摘要、标题层级与自包含段落、模板内容深度、跨页正文去重与量化低冗余。', 'Single H1 & topic focus, opening answers/definitions/Q&A, clean hierarchy, content depth, cross-page deduplication and concrete metrics.'],
+  trust: ['发布主体/作者简介与合规信任页、可追溯出处与方法论、机器可读日期/版本/报价与跨页结构化事实一致性。', 'Publisher/author & trust policies, traceable sources/methodology, machine-readable dates/versions/pricing and cross-page consistency.']
 };
 const GEO_DIAGNOSTICS = [
   ['HTTP / HTTPS / 主域 / 重定向', 'HTTP / HTTPS / Host / Redirects'],
@@ -69,10 +69,17 @@ export const geoDimensionName = (key, fallback, lang) => Array.isArray(GEO_DIMEN
 export const sgeoDimensionName = (key, fallback, lang) => SGEO_DIMENSIONS[key] ? tx(lang, ...SGEO_DIMENSIONS[key]) : fallback || key;
 const sgeoDiagnosticName = (id, fallback, lang) => {
   const extra = {
-    'SGEO-021': 'Title / Description / HTML lang', 'SGEO-027': 'Meta viewport / device-width',
-    'SGEO-028': tx(lang, 'HTML 体量 / 正文信噪比', 'HTML payload / Content-to-noise ratio'),
-    'SGEO-029': 'Image src / srcset / loading / fetchpriority',
-    'SGEO-030': tx(lang, 'Hreflang / 多语言区域标记', 'Hreflang / Multilingual annotations')
+    'SGEO-001': tx(lang, 'HTTP / HTTPS / 主域 / 混合内容 / 安全头', 'HTTP / HTTPS / Host / Mixed content / Headers'),
+    'SGEO-002': tx(lang, 'robots.txt / AI 爬虫 / 渲染资源', 'robots.txt / AI crawlers / Render assets'),
+    'SGEO-005': tx(lang, '导航内链 / 站内坏链 / Nofollow / 孤儿页', 'Navigation / Broken links / Nofollow / Orphans'),
+    'SGEO-010': tx(lang, '语义表格 / 列表 / 代码载体', 'Semantic tables / Lists / Code containers'),
+    'SGEO-021': 'Title / Description / HTML lang',
+    'SGEO-027': tx(lang, 'Viewport / 缩放 / 移动端布局', 'Viewport / Zoom / Mobile layout'),
+    'SGEO-028': tx(lang, 'HTML 体量 / 信噪比 / 渲染阻塞', 'HTML payload / Signal ratio / Render blocking'),
+    'SGEO-029': tx(lang, '图片加载 / 宽高防 CLS / 文件名', 'Image loading / Dimensions (CLS) / Filenames'),
+    'SGEO-030': tx(lang, 'Hreflang / 互返 / 多语言区域标记', 'Hreflang / Reciprocity / Multilingual'),
+    'SGEO-031': tx(lang, '内容图片 / 链接图片 Alt 文本', 'Content & linked image Alt text'),
+    'SGEO-032': tx(lang, '跨页重复正文去重（5-gram）', 'Cross-page duplicate body copy (5-gram)')
   };
   return extra[id] || geoDiagnosticName(id.replace('SGEO-', 'GEO-'), fallback, lang);
 };

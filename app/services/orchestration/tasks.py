@@ -29,6 +29,7 @@ from app.services.audit.visibility import VisibilityService
 from app.utils.localization import localize_payload
 
 logger = logging.getLogger(__name__)
+_DEFAULT_COLLECT_PAGE_EVIDENCE = collect_page_evidence
 
 
 class TaskService:
@@ -686,11 +687,20 @@ class TaskService:
         await self._update_step(task, "discovery", "completed", discovery_payload)
         self._schedule_graph_jobs(task, discovery)
         evidence = await collect_page_evidence(discovery, limit)
+        live_probes = collect_page_evidence is _DEFAULT_COLLECT_PAGE_EVIDENCE
         engine = "sgeo" if combined else "geo"
         service = self.sgeo_audit_service if combined else self.geo_audit_service
         await self._update_step(task, engine, "running")
-        readiness = await service.audit(task.url, discovery, max_pages=limit,
-            feedback_lang=task.feedback_lang, mode=task.mode, page_evidence=evidence)
+        audit_kwargs = {
+            "max_pages": limit,
+            "feedback_lang": task.feedback_lang,
+            "mode": task.mode,
+            "page_evidence": evidence,
+            "run_live_probes": live_probes,
+        }
+        if combined:
+            audit_kwargs["target_keywords"] = task.target_keywords
+        readiness = await service.audit(task.url, discovery, **audit_kwargs)
         await self._update_step(task, engine, "completed", readiness.model_dump(mode="json"))
         await self._update_step(task, "observation", "running")
         observation = self.observation_service.build(task.observation).model_dump(mode="json")
