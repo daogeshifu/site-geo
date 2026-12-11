@@ -766,62 +766,62 @@
   <header class="scoring-card-header"><h3 id="sgeo-access-title">可获取：技术SEO</h3><span class="scoring-weight">20%</span></header>
   <p class="scoring-basis">全局满分分配 20分 · 共 7 项</p>
   <ul class="scoring-rules">
-<li class="scoring-rule" data-sgeo-check="SGEO-001" data-points="4"><span class="scoring-rule-label">HTTP状态、HTTPS、主域、重定向与混合内容</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">稳定 200 OK 无软 404，HTTP/www 统一 301 至首选 HTTPS 主域（≤1 跳），排查混合内容并检查基础安全响应头。</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-002" data-points="4"><span class="scoring-rule-label">Robots.txt、AI检索爬虫与渲染资源放行</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">按路径放行国际+国内搜索与 AI 检索爬虫，排查 CSS/JS/图片渲染资源误封，解析 Content-Signal 与 Google-Extended。</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-003" data-points="4"><span class="scoring-rule-label">CDN/WAF放行与AI爬虫访问挑战</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">通过 AI 检索爬虫 UA 实测无 403/429、WAF 拦截、验证码或登录挑战。</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-025" data-points="3"><span class="scoring-rule-label">服务器响应耗时（TTFB与HTML获取）</span><strong class="scoring-rule-value">3分</strong><p class="scoring-rule-note">优化 TTFB、缓存与跳转链，缩短 HTML 获取耗时（≤800ms 最佳）。</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-027" data-points="2"><span class="scoring-rule-label">移动端适配（视口声明与可选布局实测）</span><strong class="scoring-rule-value">2分</strong><p class="scoring-rule-note">声明 width=device-width 且不禁止用户缩放；启用 Playwright 时实测横向溢出、字号与触控目标。</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-028" data-points="2"><span class="scoring-rule-label">HTML体量、正文信噪比与渲染阻塞资源</span><strong class="scoring-rule-value">2分</strong><p class="scoring-rule-note">控制 HTML 体积（250KB/500KB/1MB）与正文信噪比，评估首屏同步脚本与外部样式表阻塞风险。</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-029" data-points="1"><span class="scoring-rule-label">图片加载策略与尺寸防抖（CLS）</span><strong class="scoring-rule-value">1分</strong><p class="scoring-rule-note">检查可发现图片地址、width/height 尺寸预留防 CLS、语义文件名、非首屏懒加载且高优先级主图防误加 lazy。</p></li>
+<li class="scoring-rule" data-sgeo-check="SGEO-001" data-points="4"><span class="scoring-rule-label">HTTP状态、HTTPS、主域、重定向与混合内容</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">HTTP 状态码与重定向，HTTPS 301，WWW/非 WWW 主域统一，混合内容，安全响应头</p></li>
+<li class="scoring-rule" data-sgeo-check="SGEO-002" data-points="4"><span class="scoring-rule-label">Robots.txt、AI检索爬虫与渲染资源放行</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">robots.txt，AI 爬虫访问矩阵，CSS/JS 渲染资源放行，Content-Signal</p></li>
+<li class="scoring-rule" data-sgeo-check="SGEO-003" data-points="4"><span class="scoring-rule-label">CDN/WAF放行与AI爬虫访问挑战</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">CDN/WAF 放行，AI 检索爬虫探针，403/429 与人机验证</p></li>
+<li class="scoring-rule" data-sgeo-check="SGEO-025" data-points="3"><span class="scoring-rule-label">服务器响应耗时（TTFB与HTML获取）</span><strong class="scoring-rule-value">3分</strong><p class="scoring-rule-note">服务器响应耗时，TTFB，HTML 获取耗时</p></li>
+<li class="scoring-rule" data-sgeo-check="SGEO-027" data-points="2"><span class="scoring-rule-label">移动端适配（视口声明与可选布局实测）</span><strong class="scoring-rule-value">2分</strong><p class="scoring-rule-note">Viewport 视口声明，缩放控制，横向滚动溢出，正文字号与触控目标</p></li>
+<li class="scoring-rule" data-sgeo-check="SGEO-028" data-points="2"><span class="scoring-rule-label">HTML体量、正文信噪比与渲染阻塞资源</span><strong class="scoring-rule-value">2分</strong><p class="scoring-rule-note">HTML 页面体量，正文信噪比，渲染阻塞资源</p></li>
+<li class="scoring-rule" data-sgeo-check="SGEO-029" data-points="1"><span class="scoring-rule-label">图片加载策略与尺寸防抖（CLS）</span><strong class="scoring-rule-value">1分</strong><p class="scoring-rule-note">图片地址可发现性，图片尺寸预留（CLS），懒加载策略，图片文件名语义</p></li>
 </ul></article>
 <article class="scoring-card" data-sgeo-dimension="discovery" data-weight="15" aria-labelledby="sgeo-discovery-title">
   <header class="scoring-card-header"><h3 id="sgeo-discovery-title">可获取：索引与站内架构</h3><span class="scoring-weight">15%</span></header>
   <p class="scoring-basis">全局满分分配 15分 · 共 6 项</p>
   <ul class="scoring-rules">
-<li class="scoring-rule" data-sgeo-check="SGEO-005" data-points="3"><span class="scoring-rule-label">可抓取导航、语义内链与站内坏链/Nofollow</span><strong class="scoring-rule-value">3分</strong><p class="scoring-rule-note">标准 HTML 链接与语义锚文本，排查站内坏链、误加 nofollow 与仅在 Sitemap 中的孤儿页。</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-006" data-points="3"><span class="scoring-rule-label">XML Sitemap质量与目标页可用性</span><strong class="scoring-rule-value">3分</strong><p class="scoring-rule-note">核验 Sitemap 合法性、全 HTTPS、lastmod、robots 声明，以及抽查目标页 200/可索引/自引用与 Noindex 冲突。</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-007" data-points="3"><span class="scoring-rule-label">Canonical规范链接、目标可达与正文等价</span><strong class="scoring-rule-value">3分</strong><p class="scoring-rule-note">唯一自引用 Canonical（含 HTTP Link 头），校验目标页 200/可索引/正文等价及主域与 Noindex 冲突。</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-008" data-points="3"><span class="scoring-rule-label">索引与摘要指令（Noindex/Nosnippet）</span><strong class="scoring-rule-value">3分</strong><p class="scoring-rule-note">排查公开页误设 noindex、Meta 与 X-Robots-Tag 冲突及误入 Sitemap（自动排除购物车/登录等功能页）。</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-024" data-points="2"><span class="scoring-rule-label">llms.txt与Markdown纯文本直出</span><strong class="scoring-rule-value">2分</strong><p class="scoring-rule-note">评估 /llms.txt 结构与链接可达性，以及 /llms-full.txt 或 .md 纯文本直出。</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-026" data-points="1"><span class="scoring-rule-label">URL静态化与语义规范</span><strong class="scoring-rule-value">1分</strong><p class="scoring-rule-note">简短（≤100 字符）、小写、连字符语义路径，清理会话参数与哈希路由。</p></li>
+<li class="scoring-rule" data-sgeo-check="SGEO-005" data-points="3"><span class="scoring-rule-label">可抓取导航、语义内链与站内坏链/Nofollow</span><strong class="scoring-rule-value">3分</strong><p class="scoring-rule-note">内链结构与 Anchor Text，站内坏链，站内误加 Nofollow，孤儿页面</p></li>
+<li class="scoring-rule" data-sgeo-check="SGEO-006" data-points="3"><span class="scoring-rule-label">XML Sitemap质量与目标页可用性</span><strong class="scoring-rule-value">3分</strong><p class="scoring-rule-note">XML Sitemap，HTTPS 与 lastmod，目标页 200/可索引，Noindex 冲突</p></li>
+<li class="scoring-rule" data-sgeo-check="SGEO-007" data-points="3"><span class="scoring-rule-label">Canonical规范链接、目标可达与正文等价</span><strong class="scoring-rule-value">3分</strong><p class="scoring-rule-note">自引用 Canonical，HTTP Link 规范头，目标 200/可索引，跨页正文等价</p></li>
+<li class="scoring-rule" data-sgeo-check="SGEO-008" data-points="3"><span class="scoring-rule-label">索引与摘要指令（Noindex/Nosnippet）</span><strong class="scoring-rule-value">3分</strong><p class="scoring-rule-note">Noindex 标签，Meta Robots 与 X-Robots-Tag，AI 索引限制，功能页排除</p></li>
+<li class="scoring-rule" data-sgeo-check="SGEO-024" data-points="2"><span class="scoring-rule-label">llms.txt与Markdown纯文本直出</span><strong class="scoring-rule-value">2分</strong><p class="scoring-rule-note">llms.txt，llms-full.txt，Markdown 纯文本直出</p></li>
+<li class="scoring-rule" data-sgeo-check="SGEO-026" data-points="1"><span class="scoring-rule-label">URL静态化与语义规范</span><strong class="scoring-rule-value">1分</strong><p class="scoring-rule-note">URL 结构，小写连字符路径，异常长 URL（&gt;100 字符），参数与哈希路由</p></li>
 </ul></article>
 <article class="scoring-card" data-sgeo-dimension="extraction" data-weight="18" aria-labelledby="sgeo-extraction-title">
   <header class="scoring-card-header"><h3 id="sgeo-extraction-title">可理解：渲染与内容提取</h3><span class="scoring-weight">18%</span></header>
   <p class="scoring-basis">全局满分分配 18分 · 共 4 项</p>
   <ul class="scoring-rules">
-<li class="scoring-rule" data-sgeo-check="SGEO-009" data-points="7"><span class="scoring-rule-label">初始HTML核心正文直出与反CSR空壳</span><strong class="scoring-rule-value">7分</strong><p class="scoring-rule-note">在初始 HTML 中完整直出核心正文，识别并阻断 CSR 空壳与 Loading 占位页。</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-010" data-points="4"><span class="scoring-rule-label">语义表格与关键信息载体（Table/List/Code）</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">标准 HTML 表格（thead/th）、列表与代码块完整，核验规格/对比页语义表格。</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-031" data-points="3"><span class="scoring-rule-label">内容图片与链接图片Alt文本</span><strong class="scoring-rule-value">3分</strong><p class="scoring-rule-note">内容图片描述性 Alt 覆盖率与链接图片 Alt 核验，自动排除装饰图与 1×1 追踪像素。</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-011" data-points="4"><span class="scoring-rule-label">原始HTML与渲染后DOM一致性</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">对比正文、H1/H2、表格、内链以及 TDK、Canonical、Noindex、JSON-LD 在原始与渲染 DOM 中的一致性。</p></li>
+<li class="scoring-rule" data-sgeo-check="SGEO-009" data-points="7"><span class="scoring-rule-label">初始HTML核心正文直出与反CSR空壳</span><strong class="scoring-rule-value">7分</strong><p class="scoring-rule-note">异步加载与 SSR/CSR，初始 HTML 正文直出，反 CSR 空壳</p></li>
+<li class="scoring-rule" data-sgeo-check="SGEO-010" data-points="4"><span class="scoring-rule-label">语义表格与关键信息载体（Table/List/Code）</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">语义表格（thead/th），列表与代码块，规格对比载体</p></li>
+<li class="scoring-rule" data-sgeo-check="SGEO-031" data-points="3"><span class="scoring-rule-label">内容图片与链接图片Alt文本</span><strong class="scoring-rule-value">3分</strong><p class="scoring-rule-note">图片 Alt 标签，内容图片覆盖率，链接图片 Alt，装饰图排除</p></li>
+<li class="scoring-rule" data-sgeo-check="SGEO-011" data-points="4"><span class="scoring-rule-label">原始HTML与渲染后DOM一致性</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">原始与渲染 DOM 一致性，正文/标题/内链留存，TDK/Canonical/Noindex/JSON-LD 一致</p></li>
 </ul></article>
 <article class="scoring-card" data-sgeo-dimension="semantics" data-weight="12" aria-labelledby="sgeo-semantics-title">
   <header class="scoring-card-header"><h3 id="sgeo-semantics-title">可理解：结构化数据与TDK</h3><span class="scoring-weight">12%</span></header>
   <p class="scoring-basis">全局满分分配 12分 · 共 4 项</p>
   <ul class="scoring-rules">
-<li class="scoring-rule" data-sgeo-check="SGEO-021" data-points="4"><span class="scoring-rule-label">页面TDK与HTML lang元数据</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">跨规范页唯一的 Title/Description、合法 BCP47 HTML lang，并与 hreflang 和 og:locale 语言一致。</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-022" data-points="2"><span class="scoring-rule-label">实体命名、@id与权威关联（sameAs等）</span><strong class="scoring-rule-value">2分</strong><p class="scoring-rule-note">统一实体名称与稳定 @id，配置 sameAs、about、mentions 与 BreadcrumbList 关联。</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-023" data-points="4"><span class="scoring-rule-label">适用Schema.org与正文一致性</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">按页面类型部署标准 Schema.org（JSON-LD 优先，兼容探测 Microdata/RDFa）并与可见正文对齐。</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-030" data-points="2"><span class="scoring-rule-label">多语言与区域标记（Hreflang与互返校验）</span><strong class="scoring-rule-value">2分</strong><p class="scoring-rule-note">校验 HTML 与 HTTP Link hreflang 语法、自引用、x-default、Canonical/lang 一致性及采样内目标 200 与互返（单语站自动 N/A）。</p></li>
+<li class="scoring-rule" data-sgeo-check="SGEO-021" data-points="4"><span class="scoring-rule-label">页面TDK与HTML lang元数据</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">Title 页面标题，Meta Description，跨页去重，HTML Lang 标签</p></li>
+<li class="scoring-rule" data-sgeo-check="SGEO-022" data-points="2"><span class="scoring-rule-label">实体命名、@id与权威关联（sameAs等）</span><strong class="scoring-rule-value">2分</strong><p class="scoring-rule-note">实体命名与 @id，sameAs/about/mentions，BreadcrumbList</p></li>
+<li class="scoring-rule" data-sgeo-check="SGEO-023" data-points="4"><span class="scoring-rule-label">适用Schema.org与正文一致性</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">结构化数据，JSON-LD / Microdata / RDFa，业务模板 Schema，Schema 与正文一致</p></li>
+<li class="scoring-rule" data-sgeo-check="SGEO-030" data-points="2"><span class="scoring-rule-label">多语言与区域标记（Hreflang与互返校验）</span><strong class="scoring-rule-value">2分</strong><p class="scoring-rule-note">Hreflang 标签，自引用与相互回指，x-default，单语 N/A</p></li>
 </ul></article>
 <article class="scoring-card" data-sgeo-dimension="answers" data-weight="20" aria-labelledby="sgeo-answers-title">
   <header class="scoring-card-header"><h3 id="sgeo-answers-title">可引用：内容SEO与答案适配</h3><span class="scoring-weight">20%</span></header>
   <p class="scoring-basis">全局满分分配 20分 · 共 6 项</p>
   <ul class="scoring-rules">
-<li class="scoring-rule" data-sgeo-check="SGEO-012" data-points="3"><span class="scoring-rule-label">单H1规范与Title/H1主题聚焦</span><strong class="scoring-rule-value">3分</strong><p class="scoring-rule-note">唯一非空 H1、排查空标题标签，使 Title/H1 与正文核心主题聚焦对应。</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-013" data-points="4"><span class="scoring-rule-label">首段结论前置与问答/TL;DR摘要结构</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">在首段或清晰信息区直给结论，识别“X 是……”定义块、TL;DR 摘要与问答式标题块。</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-014" data-points="4"><span class="scoring-rule-label">标题层级规范（H1–H6）与段落自包含性</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">保持 H1–H6 无跳级与段落自包含，长文探测页内目录（TOC）信号。</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-015" data-points="4"><span class="scoring-rule-label">模板内容充实度与页面任务核心信息</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">按产品、对比选型、文档、服务等页面类型排查薄内容并补齐任务核心信息。</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-032" data-points="3"><span class="scoring-rule-label">跨页重复正文去重</span><strong class="scoring-rule-value">3分</strong><p class="scoring-rule-note">同语言同模板不同规范页间 5-gram 正文相似度比对（≥85% 判近似重复；单页或无同行页自动 N/A）。</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-016" data-points="2"><span class="scoring-rule-label">具象量化表达与单页低冗余</span><strong class="scoring-rule-value">2分</strong><p class="scoring-rule-note">减少单页重复与空泛套话，用量化数据、规格范围与案例表达信息。</p></li>
+<li class="scoring-rule" data-sgeo-check="SGEO-012" data-points="3"><span class="scoring-rule-label">单H1规范与Title/H1主题聚焦</span><strong class="scoring-rule-value">3分</strong><p class="scoring-rule-note">唯一 H1 标签，空标题排查，Title/H1 与正文主题一致</p></li>
+<li class="scoring-rule" data-sgeo-check="SGEO-013" data-points="4"><span class="scoring-rule-label">首段结论前置与问答/TL;DR摘要结构</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">答案块，定义块，首句直答，Q&amp;A 问答标题与 TL;DR</p></li>
+<li class="scoring-rule" data-sgeo-check="SGEO-014" data-points="4"><span class="scoring-rule-label">标题层级规范（H1–H6）与段落自包含性</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">H 标签层级（H1–H6），内容分块与自包含段落，长文目录（TOC）</p></li>
+<li class="scoring-rule" data-sgeo-check="SGEO-015" data-points="4"><span class="scoring-rule-label">模板内容充实度与页面任务核心信息</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">模板内容充实度，薄内容排查，产品/文档/对比核心信息</p></li>
+<li class="scoring-rule" data-sgeo-check="SGEO-032" data-points="3"><span class="scoring-rule-label">跨页重复正文去重</span><strong class="scoring-rule-value">3分</strong><p class="scoring-rule-note">跨页重复正文，同语言同模板 5-gram 相似度去重</p></li>
+<li class="scoring-rule" data-sgeo-check="SGEO-016" data-points="2"><span class="scoring-rule-label">具象量化表达与单页低冗余</span><strong class="scoring-rule-value">2分</strong><p class="scoring-rule-note">量化数据与规格范围，单页低冗余，反空泛营销表达</p></li>
 </ul></article>
 <article class="scoring-card" data-sgeo-dimension="trust" data-weight="15" aria-labelledby="sgeo-trust-title">
   <header class="scoring-card-header"><h3 id="sgeo-trust-title">可推荐：E-E-A-T与时效</h3><span class="scoring-weight">15%</span></header>
   <p class="scoring-basis">全局满分分配 15分 · 共 4 项</p>
   <ul class="scoring-rules">
-<li class="scoring-rule" data-sgeo-check="SGEO-017" data-points="4"><span class="scoring-rule-label">官方发布主体、作者、责任团队与合规信任页</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">可见区与结构化数据标明发布主体/作者/简介页，补齐联系方式及隐私/条款/退款等合规信任页入口。</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-018" data-points="5"><span class="scoring-rule-label">关键主张与数据出处可追溯</span><strong class="scoring-rule-value">5分</strong><p class="scoring-rule-note">排除购买/登录等非来源链接，识别行内出处、标准编号、参考来源区与研究方法/样本线索。</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-019" data-points="4"><span class="scoring-rule-label">机器可读时效性与版本/报价明确度</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">检查中英文可见日期与机器可读日期、适用版本及产品明确报价。</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-020" data-points="2"><span class="scoring-rule-label">跨页面关键实体与事实一致性</span><strong class="scoring-rule-value">2分</strong><p class="scoring-rule-note">跨采样页自动初筛组织名、@id 与产品报价冲突（单页或无结构化实体时为不适用）。</p></li>
+<li class="scoring-rule" data-sgeo-check="SGEO-017" data-points="4"><span class="scoring-rule-label">官方发布主体、作者、责任团队与合规信任页</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">Who 作者身份与简介，官方发布主体，联系方式，隐私/条款/退款页</p></li>
+<li class="scoring-rule" data-sgeo-check="SGEO-018" data-points="5"><span class="scoring-rule-label">关键主张与数据出处可追溯</span><strong class="scoring-rule-value">5分</strong><p class="scoring-rule-note">统计信息与来源引用，行内出处与参考来源区，专家信号与研究方法</p></li>
+<li class="scoring-rule" data-sgeo-check="SGEO-019" data-points="4"><span class="scoring-rule-label">机器可读时效性与版本/报价明确度</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">datePublished/dateModified，可见发布/更新日期，适用版本，产品报价</p></li>
+<li class="scoring-rule" data-sgeo-check="SGEO-020" data-points="2"><span class="scoring-rule-label">跨页面关键实体与事实一致性</span><strong class="scoring-rule-value">2分</strong><p class="scoring-rule-note">跨页实体一致，组织名与 @id 校验，同产品报价冲突排查</p></li>
 </ul></article>
 </div>
         <h3 class="subheading">统一计分与 v3 核心升级</h3>
