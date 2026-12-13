@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>站点诊断 · $title</title>
+<style>$css</style>
+</head>
+<body>
+<header class="bar"><b>站点诊断</b><span>$title</span><button type="button" id="print">打印 / PDF</button></header>
+<main>
+<div class="head between">
+  <div><div class="kicker">AUDIT OVERVIEW</div><h1>$site 的站点诊断速览</h1></div>
+  <div class="badges"><span class="tag pass">SGEO 诊断</span><span class="tag accent">$mode</span>$sample</div>
+</div>
+<nav class="tabs" aria-label="审计结果">
+  <a id="reportTab" href="#report" aria-current="page">诊断报告</a>
+  <a id="linksTab" href="#links">站点链接 <span class="count">$nlinks</span></a>
+</nav>
+<div class="view" id="report">
+<section class="panel hero">
+  <aside class="stats">
+    <div class="kicker">SGEO 站内就绪度</div>
+    <strong class="score">$score</strong>
+    <b>$status</b>
+    <div class="badges"><span class="tag">$version</span><span class="tag">采样 $pages 页</span></div>
+    <div class="mini"><div>证据覆盖<b>$coverage</b></div><div>阻断页面<b>$blocked</b></div></div>
+  </aside>
+  <div class="brief">
+    <div class="meta">$region</div>
+    <h2>网站 SEO+GEO 审计报告</h2>
+    <p>$summary</p>
+    <div class="interpret"><b>$interpret_title</b>$interpret</div>
+    <div class="policy">分数区间 $bounds　·　$ntypes 个页型　·　$pending 条逐页记录待核验</div>
+    <div class="chips">$chips</div>
+  </div>
+  <aside class="radar">
+    <div class="between"><span class="kicker">6 DIMENSION RADAR</span><small>0 — 100</small></div>
+    <h3>六维评分雷达图</h3>$chart
+  </aside>
+</section>
+<section class="panel" id="report-issues">
+  <div class="section-head between">
+    <div><h3>问题清单 <span class="count">$nissues</span></h3><small>按规则合并，展开后查看受影响的页面及验收标准。</small></div>
+    <div class="filters">$badges<span id="count" aria-live="polite"></span>
+      <select id="priority" aria-label="优先级"><option value="">全部优先级</option>$controls</select>
+      <select id="dimension" aria-label="诊断维度"><option value="">全部维度</option>$options</select>
+    </div>
+  </div>
+  <div class="scroll"><table class="issues">
+    <thead><tr><th>检查事项</th><th>优先级</th><th>发现的问题</th><th>SEO / GEO 影响</th><th>修复建议</th></tr></thead>
+    <tbody id="rows">$issues</tbody>
+  </table></div><p id="empty" class="empty" $empty>没有符合条件的已确认问题</p>
+</section>
+<section class="panel" id="report-cognition">
+  <div class="section-head between"><h3>站内就绪能力与检查信号</h3><small>词云来自实际检查项，不额外计分。</small></div>
+  <div class="split signals">
+    <div class="card"><h4><i>01</i>能力项清单与分数</h4><table class="overview"><tbody>$bars</tbody></table></div>
+    <div class="card"><h4><i>02</i>检查结果词云</h4>
+      <div class="mini"><div>证据覆盖<b>$coverage</b></div><div>待核验规则<b>$nrules_pending</b></div><div>阻断页面<b>$blocked</b></div><div>分数区间<b>$bounds</b></div></div>
+      <div class="clouds"><div><h5>已通过信号</h5>$good</div><div><h5>待改善与待核验信号</h5>$risk</div></div>
+      <small>点击词条查看证据。字号仅用于排版。</small>
+    </div>
+  </div>
+</section>
+<section class="panel" id="report-dimensions">
+  <div class="section-head between"><h3>6 个汇总维度评估</h3><small>各维满分 100，按已测维度的权重折算综合贡献。</small></div>
+  <div class="cards">$dimensions</div>
+</section>
+<details open class="panel" id="report-coverage">
+  <summary class="section-head"><strong>SGEO 覆盖清单</strong> <small>$coverage_stats</small></summary>
+  <div class="scroll"><table class="matrix"><thead><tr><th>编号</th><th>分类</th><th>检查事项</th><th>状态</th><th>诊断结论</th><th>证据</th></tr></thead><tbody>$checklist</tbody></table></div>
+</details>
+<details class="panel" id="pending">
+  <summary class="section-head"><strong>待核验清单</strong> <small>$nrules_pending 项规则 · $pending 条逐页记录，不计作失败</small></summary>
+  <div class="scroll"><table><thead><tr><th>编号</th><th>检查事项</th><th>页数</th><th>待核验证据</th></tr></thead><tbody>$queue</tbody></table></div>
+</details>
+<div class="split actions">
+  <section class="panel"><div class="section-head"><div class="kicker">RISK PRIORITY</div><h3>关键问题</h3></div>$risks</section>
+  <section class="panel"><div class="section-head"><div class="kicker">QUICK WINS</div><h3>快速收益项</h3></div>$wins</section>
+</div>
+<section class="panel" id="report-platforms">
+  <div class="section-head between"><h3>平台适配概览</h3><small>仅展示 robots.txt 路径策略，实际抓取、曝光和 AI 引用需另行观测。</small></div>
+  <div class="bots">$bots</div>
+</section>
+<section class="panel" id="report-pages">
+  <div class="section-head between"><div><h3>页面诊断 <span class="count">$pages</span></h3><small>逐页核对分数、问题证据和修复建议。</small></div>
+    <input type="search" id="page-query" aria-label="查找诊断页面" placeholder="查找网址、标题或页型">
+  </div>
+  <div class="page-list">$page_cards<p id="no-page" class="empty" $has_pages>没有匹配的采样页面</p></div>
+</section>
+<section class="panel" id="report-evidence">
+  <div class="section-head between"><h3>Snapshot 与原始发现</h3><small>保留本次范围与检查结果</small></div>
+  <div class="snapshot"><h4>站点概况与采样</h4><p>$scope</p><p>$types</p>
+    <div class="mini"><div>采样页面<b>$pages</b></div><div>证据覆盖<b>$coverage</b></div><div>待核验记录<b>$pending</b></div><div>阻断页面<b>$blocked</b></div><div>分数区间<b>$bounds</b></div></div>
+    <div class="snap-grid">$snapshots</div>
+  </div>
+</section>
+<details class="panel" id="advisories">
+  <summary class="section-head"><strong>辅助复核与持续观测</strong> <small>不参与总分</small></summary>
+  <div class="scroll"><table><thead><tr><th>复核项</th><th>状态</th><th>说明</th></tr></thead><tbody>$advisory</tbody></table></div>
+</details>
+<footer class="panel" id="report-notes">
+  <div class="section-head"><h3>说明与备注</h3></div>
+  <div class="notes">本报告采用 $version，共 $rule_count 项计分检查。各页型等权，同页型内各页等权，保留抓取失败的样本。<br>
+  维度分 = 已获积分 ÷ 已测适用积分 × 100。未测项目影响覆盖率和区间，不适用项排除。显示数值经四舍五入。<br>
+  结果仅反映本次样本站内就绪度，实际收录、排名与 AI 引用需独立观测。</div>
+</footer>
+</div>
+<section class="view" id="links" aria-labelledby="linksTab">
+  <div class="kicker">PAGE INVENTORY</div><h2>站点链接</h2>
+  <p>$link_note</p><div class="mini inventory">$link_stats</div>
+  <div class="filters"><input type="search" id="link-query" aria-label="搜索站点链接" placeholder="搜索 URL 或页面标题">
+    <select id="link-filter" aria-label="筛选抓取状态"><option value="">全部链接</option><option value="sampled">已采样</option><option value="normal">HTTP 2xx</option><option value="error">HTTP 异常</option><option value="pending">未采样</option></select>
+    <span id="link-count" aria-live="polite"></span>
+  </div>
+  <div class="scroll"><table class="url-table"><thead><tr><th>页面 / URL</th><th>来源</th><th>HTTP</th><th>字数</th><th>抓取时间</th><th>页面得分</th></tr></thead><tbody id="inventory">$links</tbody></table></div>
+  <div class="pager"><button id="prev">上一页</button><span id="position"></span><button id="next">下一页</button></div>
+</section>
+</main><script>$javascript</script></body></html>

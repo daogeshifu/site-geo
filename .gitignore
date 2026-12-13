@@ -217,4 +217,5 @@ config.py
 config*
 **/*cache*/
 nohup.out
+/reports/sgeo/
 *.pptx
