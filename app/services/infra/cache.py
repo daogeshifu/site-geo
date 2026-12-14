@@ -46,6 +46,7 @@ class CacheService:
         audit_scope: str = "site",
         country: str | None = None,
         target_keywords: dict[str, list[str]] | None = None,
+        include_all: bool = False,
     ) -> tuple[str, str, str]:
         """生成缓存键，返回 (sha256_digest, normalized_url, domain)
 
@@ -76,6 +77,19 @@ class CacheService:
                 else ""
             )
             task_schema_version = f"{SGEO_SCORING_VERSION + '-source-' if task_type == 'site_geo_audit' else ''}{GEO_SCORING_VERSION}-extraction-v2-render-{int(settings.allow_playwright)}{kw_suffix}"
+        if task_type in {"site_seo_audit", "site_geo_only_audit", "site_geo_audit"} and audit_scope == "site":
+            # Include the rendered contract and each dependent engine's catalog.
+            from app.services.audit.catalog import catalog_for
+            from app.services.reporting.audit_report import SCHEMA_VERSION
+
+            kinds = {"site_seo_audit": ("seo",), "site_geo_only_audit": ("geo",),
+                     "site_geo_audit": ("sgeo", "geo")}[task_type]
+            if include_all:
+                kinds += ("seo",)
+            hashes = ",".join(catalog_for(k)["rules_hash"] for k in kinds)
+            task_schema_version += f"|report={SCHEMA_VERSION}|rules={hashes}|entry={normalized_url}"
+            if task_type == "site_geo_audit":
+                task_schema_version += f"|psi={int(bool(settings.seo_psi_enabled or settings.pagespeed_api_key))}"
         raw_key = (
             f"{task_type}|schema={task_schema_version}|{scope_key}|{mode}|{provider}|{model}"
             f"|full={int(full_audit)}|pages={normalized_pages}|lang={feedback_lang}|target_locale={target_locale or 'auto'}"
@@ -92,7 +106,6 @@ class CacheService:
 
     def get(self, cache_key: str) -> CachedAuditRecord | None:
         """读取缓存记录，过期或解析失败时返回 None"""
-        print(cache_key)
         path = self._cache_path(cache_key)
         if not path.exists():
             return None

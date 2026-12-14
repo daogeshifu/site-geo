@@ -17,7 +17,7 @@
 
 共 31 项唯一计分检查、满分 100 分（原 `SGEO-004` 多时段抓取稳定性移入持续观测层）；另含 6 项不计分辅助复核/观测（`result.sgeo.advisories`：GA4/GSC、Open Graph/Twitter Card、Core Web Vitals 观测、关键词相关性与重复词风险、外部百科与第三方品牌主页、移动端双端一致性与外链 `sponsored`/`ugc`）。标题、内链、Schema、图片替代文本等重叠检查各自只有一个计分归属。
 
-规则定义以 `app/services/audit/sgeo.py` 的 `DIMENSIONS`、`RULES` 为准；在线 `/api-doc#sgeo-scoring` 逐项展示积分与修复建议，并由测试核对一致性与维度顺序。
+规则定义以 `app/services/audit/sgeo.py` 的 `DIMENSIONS`、`RULES` 为准。`GET /api/v1/rules/sgeo` 和在线 `/api-doc#sgeo-scoring` 使用同一份目录，分别提供机器可读的规则和逐项解释。
 
 ## 计分与证据
 
@@ -30,25 +30,28 @@
 - HTTP 失败、软 404、WAF/AI 爬虫拦截、robots/Content-Signal 阻止、noindex 或 CSR 空壳无核心正文等阻断独立保留。即使测得较高暂定分，状态仍为 `blocked`。
 - 未测渲染保持 `unknown`；`SGEO-020` 在 ≥2 个含可比结构化实体的采样页间自动初筛冲突，单页或无结构化实体时记为 `na`。
 
-HTML 获取耗时使用 800/1500/3000/5000ms 分档；HTML 体量与信噪比使用 250KB/500KB/1MB 启发式预算及正文占比，不冒充 Core Web Vitals。移动端只检查 viewport 声明，图片检查资源可发现性与显式高优先级/懒加载冲突。多语言在单语种无多语言路径站点自动判 `na`，多语言站点校验语法、自引用、`x-default` 与 `html lang` 一致性（互返关系需另行核验）。
+HTML 获取耗时使用 800/1500/3000/5000ms 分档；HTML 体量与信噪比使用 250KB/500KB/1MB 启发式预算及正文占比，不冒充 Core Web Vitals。移动端检查 viewport 声明与缩放限制。有浏览器测量证据时，同时评估横向溢出、字号和触控目标。图片检查资源可发现性、宽高预留、文件名与高优先级主图的懒加载冲突。单语且无多语言路径的站点自动判 `na`。多语言站点校验语法、自引用、`x-default` 与 `html lang` 一致性。抽样核验回链后，`reciprocal_links_verified` 标记本次是否完成互返核验。
 
-`llms.txt` 与 Markdown 直出占 2 分。分析代码、社交卡片、一般安全头、纯训练授权、站外权威和平台推测不计分。纯 SEO 仍可按其独立规则使用相关支持信号。
+`llms.txt` 与 Markdown 直出占 2 分。SGEO-001 检查混合内容，并在具有足够响应头证据的 HTTPS 页面上检查核心安全头是否全部缺失。分析代码、社交卡片、纯训练授权、站外权威和平台推测不计分。
 
 SGEO是站内搜索与生成式检索就绪度，不代表实际收录、排名、真实爬虫访问或AI引用概率。语义规则是结构代理；AI配置不改变分值。
 
 ## 任务与结果
 
-流程：`discovery → sgeo → observation → summary`。只采集一批页面证据，复用GEO基础检查的观察结果并补充搜索信号，不运行SEO完整评分引擎，不请求Semrush。
+独立 SGEO 任务的流程为 `discovery → sgeo → observation → summary`。服务端采集一批页面证据，复用 GEO 基础检查并补充搜索信号。默认跳过独立 SEO 评分及 Semrush 请求。
 
-新任务结果包含：
+若同一批样本还需要独立 SEO 和 GEO 报告，提交 `task_type=site_geo_audit`、`audit_scope=site`、`mode=standard`、`include_all=true`。相应的两份报告保存在 `result.companion_reports.seo` 和 `result.companion_reports.geo`，与 SGEO 主报告共享 `snapshot_id`。
 
+新站点任务有以下结果字段。
+
+- `result.audit_report` 为统一展示对象。按 `schema_version` 解析结构，用 `scoring_version` 与 `rules_hash` 核对本次评分版本及目录指纹。按服务端顺序展示 `issues`，保留 `checks` 和 `advisories`。
 - `result.sgeo.score`：统一总分；`scoring_version`、`status`、`provisional`、`score_range` 一并读取。
-- `result.sgeo.dimensions`：唯一的六维评估，每项检查以 `SGEO-001` 至 `SGEO-030` 标识。
+- `result.sgeo.dimensions`：唯一的六维评估，计分项编号覆盖 `SGEO-001` 至 `SGEO-032`，其中 `SGEO-004` 已转为持续观测。
 - `result.sgeo.pages`、`blockers`、`coverage`：逐页证据、阻断和覆盖率。
 - `summary.sgeo_score`：统一摘要分数；`overall_score`、`combined_score`为同一分数的兼容别名。
 - `result.observation`：独立观测，不计分。
 
-新SGEO任务不再返回 `result.seo`、`result.geo`、`seo_summary`。调用方从原组合类型迁移时，应改读 `result.sgeo`。纯SEO、纯GEO和历史同步模块接口不变。
+新 SGEO 任务的原生结果仍为 `result.sgeo`。即使开启 `include_all`，也应从 `companion_reports` 读取独立报告，避免依赖旧组合任务的 `result.seo`、`result.geo` 或 `seo_summary` 字段。
 
 ## 展示与历史兼容
 

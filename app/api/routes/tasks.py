@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from fastapi import APIRouter
+from typing import Annotated
+
+from fastapi import APIRouter, Header
 
 from app.core.exceptions import AppError
 from app.models.responses import success_response
@@ -131,15 +133,51 @@ async def _load_task_graph_response(task_id: str, *, graph_kind: str = "structur
     return success_response(graph_payload)
 
 
+def _task_response(task: AuditTask, view: str | None) -> dict:
+    """Keep existing clients' fields. The direct client needs no step payloads."""
+    if view != "skill-v1":
+        return success_response(task.model_dump(mode="json", exclude={"llm": {"api_key", "base_url"}}))
+    data = task.model_dump(mode="json", include={
+        "task_id", "url", "task_type", "audit_scope", "include_all", "status", "target_locale",
+        "feedback_lang", "country", "cached", "progress_percent", "current_step", "completed_at",
+    })
+    if task.status == "completed" and task.result:
+        result = task.result
+        discovery = result.get("discovery") or {}
+        data["target_locale"] = data.get("target_locale") or discovery.get("resolved_target_locale")
+        data["result"] = {key: result[key] for key in ("audit_report", "companion_reports") if key in result}
+        if "sgeo" in result:
+            # The detailed SGEO template also renders per-page evidence and link inventory.
+            native = result["sgeo"]
+            pages = [
+                {key: val for key, val in page.items() if key not in {"response_headers", "source_key", "redirect_chain"}}
+                for page in native.get("pages", [])
+            ]
+            summary = result.get("summary") or {}
+            data["result"].update(
+                sgeo={**native, "pages": pages},
+                summary={key: summary.get(key) for key in ("scoring_version", "llm_enhanced", "summary")},
+                discovery={
+                    "resolved_target_locale": discovery.get("resolved_target_locale"),
+                    "key_pages": discovery.get("key_pages"),
+                    "page_profiles": {k: {"url": p.get("url")} for k, p in (discovery.get("page_profiles") or {}).items()},
+                    "additional_page_profiles": [{"url": p.get("url")} for p in discovery.get("additional_page_profiles") or []],
+                    "sitemap": {"discovered_urls": (discovery.get("sitemap") or {}).get("discovered_urls") or []},
+                    "homepage": {"internal_links": (discovery.get("homepage") or {}).get("internal_links") or []},
+                },
+            )
+    return success_response(data)
+
+
 @router.post("/audit")
-async def create_audit_task(request: TaskAuditRequest) -> dict:
-    """创建异步全量审计任务
+async def create_audit_task(request: TaskAuditRequest, x_audit_view: Annotated[str | None, Header()] = None) -> dict:
+    """创建异步审计任务
 
     任务创建后立即返回任务 ID，审计在后台异步执行。
-    客户端通过 GET /tasks/{task_id} 轮询任务状态和进度。
+    客户端通过 GET /api/v1/tasks/{task_id} 轮询任务状态和进度。
 
     缓存命中时任务会快速完成（直接返回缓存结果），
-    未命中时则异步运行完整的五模块审计流程。
+    未命中时按任务类型运行对应流程。标准 SGEO 站点任务支持 include_all。
 
     Args:
         request: 包含目标 URL、审计模式和 LLM 配置的任务请求体
@@ -148,11 +186,11 @@ async def create_audit_task(request: TaskAuditRequest) -> dict:
         AuditTask 序列化字典（含 task_id / status / steps）
     """
     task = await task_service.create_task(request)
-    return success_response(task.model_dump(mode="json"))
+    return _task_response(task, x_audit_view)
 
 
 @router.get("/{task_id}")
-async def get_audit_task(task_id: str) -> dict:
+async def get_audit_task(task_id: str, x_audit_view: Annotated[str | None, Header()] = None) -> dict:
     """查询审计任务状态
 
     返回任务的当前状态（pending / running / completed / failed）、
@@ -170,7 +208,7 @@ async def get_audit_task(task_id: str) -> dict:
     task = await task_service.get_task(task_id)
     if not task:
         raise AppError(404, "task not found")
-    return success_response(task.model_dump(mode="json"))
+    return _task_response(task, x_audit_view)
 
 
 @router.get("/{task_id}/knowledge-graph")

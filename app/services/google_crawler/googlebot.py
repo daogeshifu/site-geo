@@ -469,6 +469,3 @@ class GooglebotService:
             "issues": issues,
         }
         return GooglebotRun(result=result, html=analysis_response.text)
-
-    async def test(self, url: str) -> dict[str, Any]:
-        return (await self.run(url)).result

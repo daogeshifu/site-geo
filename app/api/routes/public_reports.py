@@ -1,10 +1,12 @@
 """Read-only access to completed reports through their existing task links."""
 from __future__ import annotations
 
-from fastapi import APIRouter
+from typing import Annotated
+
+from fastapi import APIRouter, Header
 
 from app.api.routes.report import build_task_report_response
-from app.api.routes.tasks import task_service
+from app.api.routes.tasks import _task_response, task_service
 from app.core.exceptions import AppError
 from app.models.responses import success_response
 from app.services.infra.page_sources import read_page_source
@@ -21,8 +23,12 @@ async def completed_task(task_id: str):
 
 
 @router.get("/{task_id}")
-async def get_public_report(task_id: str) -> dict:
+async def get_public_report(task_id: str, x_audit_view: Annotated[str | None, Header()] = None) -> dict:
     task = await completed_task(task_id)
+    if x_audit_view == "skill-v1":
+        response = _task_response(task, x_audit_view)
+        response["data"]["public_report"] = True
+        return response
     payload = task.model_dump(mode="json", exclude={
         "cache_key": True, "error_details": True,
         "llm": {"api_key", "base_url"}, "steps": {"__all__": {"data"}},

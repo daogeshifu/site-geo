@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse, Response
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
 from app.api.demo_access import API_TOKEN_HEADER, DEMO_TOKEN_HEADER, is_demo_token_enabled, require_demo_token
@@ -12,10 +14,10 @@ from app.api.routes.tasks import build_pending_graph_payload, task_service
 from app.core.exceptions import AppError
 from app.models.responses import success_response
 from app.models.task import TaskAuditRequest
-from app.services.crawlers.catalog import BY_ID, GROUPS, PLATFORMS, REVIEWED_ON
 from app.services.reporting.site_pages import task_site_pages
-from app.models.audit import SEO_SCORING_VERSION
-from app.services.audit.seo_rules import ADVISORIES, DIMENSION_NAMES, RULE_COUNT, RULES, WEIGHT_PERCENT
+from app.services.audit.catalog import RULE_KINDS, catalog_for
+from app.services.audit.seo_rules import ADVISORIES, DIMENSION_NAMES, RULES, WEIGHT_PERCENT
+from app.services.reporting.audit_report import SCHEMA_VERSION as AUDIT_REPORT_SCHEMA_VERSION
 from app.services.reporting.seo_excel import build_seo_excel_export
 from app.services.infra.page_sources import read_page_source
 
@@ -25,10 +27,11 @@ router = APIRouter(tags=["demo"])
 TEMPLATE_PATH = Path(__file__).resolve().parents[2] / "web" / "templates" / "demo.html"
 templates = Jinja2Templates(directory=TEMPLATE_PATH.parent)
 API_DOC_TEMPLATE_PATH = Path(__file__).resolve().parents[2] / "web" / "templates" / "api-doc.html"
+CRAWLER_TEST_URL = "http://101.33.118.104:8765/crawler-test"
 
 
 @router.get("/", response_class=HTMLResponse)
-async def demo_page() -> HTMLResponse:
+async def demo_page(request: Request) -> HTMLResponse:
     """返回 demo 模板页面。
 
     页面主体、样式和脚本都已拆分到:
@@ -36,30 +39,35 @@ async def demo_page() -> HTMLResponse:
     - app/web/static/css/demo.css
     - app/web/static/js/demo/
     """
-    return HTMLResponse(TEMPLATE_PATH.read_text(encoding="utf-8"))
+    return templates.TemplateResponse(
+        request=request, name=TEMPLATE_PATH.name, context={"crawler_test_url": CRAWLER_TEST_URL},
+    )
 
 
-@router.get("/google-crawler-test", response_class=HTMLResponse, include_in_schema=False)
-@router.get("/crawler-test", response_class=HTMLResponse)
-@router.get("/crawler-test/{platform_id}", response_class=HTMLResponse)
-async def crawler_demo_page(request: Request, platform_id: str | None = None) -> HTMLResponse:
-    platform = BY_ID.get(platform_id)
-    if platform_id is not None and platform is None:
+@router.api_route("/google-crawler-test", methods=["GET", "HEAD"], include_in_schema=False)
+@router.api_route("/crawler-test", methods=["GET", "HEAD"], include_in_schema=False)
+@router.api_route("/crawler-test/{platform_id}", methods=["GET", "HEAD"], include_in_schema=False)
+async def redirect_crawler_test(request: Request) -> RedirectResponse:
+    """旧书签直达 Site Spider，仅保留平台和表单预填参数。"""
+    platform = request.path_params.get("platform_id")
+    if platform and not re.fullmatch(r"[a-z0-9_-]{1,40}", platform):
         raise HTTPException(404, "未知的爬虫平台")
-    return templates.TemplateResponse(request=request, name="google-crawler.html", context={
-        "platform": platform, "groups": GROUPS, "platforms": PLATFORMS, "reviewed_on": REVIEWED_ON,
-    })
+    target = f"{CRAWLER_TEST_URL}/{platform}" if platform else CRAWLER_TEST_URL
+    query = urlencode({k: request.query_params[k] for k in ("url", "agent") if request.query_params.get(k)})
+    return RedirectResponse(
+        f"{target}?{query}" if query else target, status_code=302, headers={"Referrer-Policy": "no-referrer"},
+    )
 
 
 @router.get("/api-doc", response_class=HTMLResponse)
 async def api_doc_page(request: Request) -> HTMLResponse:
     """返回独立的 API 接入文档，Swagger 交互测试位于 /docs。"""
     return templates.TemplateResponse(request=request, name=API_DOC_TEMPLATE_PATH.name, context={
-        "seo_version": SEO_SCORING_VERSION, "seo_rules": RULES, "seo_names": DIMENSION_NAMES,
-        "seo_weights": WEIGHT_PERCENT, "seo_rule_count": RULE_COUNT, "seo_advisories": ADVISORIES,
-        "crawler_groups": GROUPS, "crawler_platforms": PLATFORMS, "crawler_reviewed_on": REVIEWED_ON,
-        "crawler_agent_count": sum(len(platform.agents) for platform in PLATFORMS),
-        "crawler_render_platforms": tuple(platform for platform in PLATFORMS if platform.render is not None),
+        "catalogs": {kind: catalog_for(kind) for kind in RULE_KINDS},
+        "report_schema_version": AUDIT_REPORT_SCHEMA_VERSION,
+        "seo_rules": RULES, "seo_names": DIMENSION_NAMES,
+        "seo_weights": WEIGHT_PERCENT, "seo_advisories": ADVISORIES,
+        "crawler_test_url": CRAWLER_TEST_URL,
     })
 
 

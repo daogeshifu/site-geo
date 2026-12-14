@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.models.audit import ObservationInput
 from app.models.requests import KeywordMap, LLMConfig, TaskType, UrlRequest
@@ -20,9 +20,16 @@ class TaskAuditRequest(UrlRequest):
     """异步审计任务创建请求"""
 
     task_type: TaskType = "site_seo_audit"
+    include_all: bool = Field(False, description="SGEO 标准站点任务同时生成同批 SEO、GEO 报告")
     target_keywords: KeywordMap = Field(default_factory=dict)
     force_refresh: bool = False  # 是否强制跳过缓存重新执行
     observation: ObservationInput | None = None
+
+    @model_validator(mode="after")
+    def check_bundle(self):
+        if self.include_all and (self.task_type, self.audit_scope, self.mode) != ("site_geo_audit", "site", "standard"):
+            raise ValueError("include_all requires a standard site_geo_audit with site scope")
+        return self
 
 
 class TaskStep(BaseModel):
@@ -61,6 +68,7 @@ class AuditTask(BaseModel):
     audit_scope: Literal["site", "page"] = "site"
     country: str | None = None
     task_type: TaskType = "site_seo_audit"
+    include_all: bool = False
     mode: str = "standard"
     llm: LLMConfig | None = None
     target_locale: str | None = None

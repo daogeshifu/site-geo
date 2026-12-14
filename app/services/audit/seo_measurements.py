@@ -3,19 +3,46 @@ from __future__ import annotations
 
 import asyncio
 import math
+from dataclasses import dataclass, field
+from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
 
 from app.core.config import settings
 from app.core.exceptions import AppError
+from app.models.geo import GeoAuditResult
 from app.services.google_crawler.google_render import GoogleRenderService
 from app.services.google_crawler.googlebot import GOOGLEBOT_SMARTPHONE_UA
 from app.services.infra.audit_evidence import PageEvidence
-from app.services.audit.seo_evaluation import Page, absolute
+from app.services.audit.geo import verified_render_html
+from app.services.audit.seo_evaluation import Page, UTILITY_PATH, absolute
 from app.utils.public_url import normalize_public_url
 from app.utils.robots_parser import inspect_robot_path
 from app.utils.url_utils import is_internal_url, normalize_url
+
+
+@dataclass
+class SharedAuditEvidence:
+    """One task's SGEO observations, reused by SEO without an additional site crawl."""
+
+    live: bool = False
+    geo: GeoAuditResult | None = None
+    measurements: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # None means not attempted. An empty target list is a completed observation.
+    targets: list[Page] | None = None
+
+
+def representative_pages(pages) -> list[PageEvidence]:
+    """Prefer the first readable page per type without dropping unverified types."""
+    selected: dict[str, Page] = {}
+    for page in pages:
+        if UTILITY_PATH.search(urlsplit(page.item.url).path):
+            continue
+        if page.kind not in selected or (page.readable and not selected[page.kind].readable):
+            selected[page.kind] = page
+    return [page.item for page in selected.values()]
+
 
 METRICS = {
     "LARGEST_CONTENTFUL_PAINT_MS": ("LCP", 2500, 4000),
@@ -56,7 +83,7 @@ def psi_observation(payload, url):
     return sum(points) / len(points), {**note, "url_field_p75": values}
 
 
-async def measure_pages(representatives, discovery, *, live):
+async def measure_pages(representatives, discovery, *, live, reuse_render_notes=False):
     measurements = {}
     limit = asyncio.Semaphore(2)
     renderer = GoogleRenderService()
@@ -65,18 +92,19 @@ async def measure_pages(representatives, discovery, *, live):
         if item.rendered_html is not None:
             data["rendered"] = item.rendered_html
             return
+        if reuse_render_notes and item.render_note:
+            data["render_note"] = item.render_note
+            return
         if not (live and settings.allow_playwright):
             return
         async with limit:
             try:
                 result = await renderer.capture(item.final_url, user_agent=GOOGLEBOT_SMARTPHONE_UA,
                                                 initial_html=item.html, mobile=True, measure_overlay=True)
-                req, snapshot = result.get("request", {}), result.get("rendered_html", {})
                 data["render_note"] = result.get("code") or "rendered_target_unverified"
-                if (req.get("status_code") == 200 and not req.get("network_idle_timed_out")
-                        and req.get("final_url") and normalize_url(req["final_url"]) == normalize_url(item.final_url)
-                        and not snapshot.get("truncated") and snapshot.get("html")):
-                    data.update(rendered=snapshot["html"], overlay=result.get("mobile_overlay"),
+                rendered = verified_render_html(result, item.final_url)
+                if rendered:
+                    data.update(rendered=rendered, overlay=result.get("mobile_overlay"),
                                 mobile_usability=result.get("mobile_usability"))
             except Exception:
                 data["render_note"] = "measurement_unavailable"

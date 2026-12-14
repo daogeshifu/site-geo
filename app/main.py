@@ -23,6 +23,7 @@ from app.api.routes.health import router as health_router
 from app.api.routes.google_crawler import router as google_crawler_router
 from app.api.routes.report import router as report_router
 from app.api.routes.public_reports import router as public_report_router
+from app.api.routes.rules import router as rules_router
 from app.api.routes.tasks import router as task_router
 from app.api.routes.token_admin import router as token_admin_router
 from app.api.token_audit import ApiTokenAuditMiddleware
@@ -105,9 +106,10 @@ async def unhandled_exception_handler(_: Request, exc: Exception) -> ORJSONRespo
 # 注册所有路由模块
 app.include_router(demo_router)        # 交互式演示 UI
 app.include_router(health_router)      # 健康检查
-app.include_router(google_crawler_router)  # Googlebot / Google Render 测试
+app.include_router(google_crawler_router)  # IDTCPack 旧版 Google 检测工具
 app.include_router(discovery_router)   # 站点快照
 app.include_router(audit_router)       # 各审计模块
+app.include_router(rules_router)       # 站点诊断计分规则目录
 app.include_router(task_router)        # 异步任务管理
 app.include_router(report_router)      # 报告导出
 app.include_router(public_report_router)  # 已完成报告的只读分享

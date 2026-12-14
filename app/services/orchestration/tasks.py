@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from app.core.exceptions import AppError
 from app.models.discovery import DiscoveryResult
+from app.models.storage import SiteAssetSummary
 from app.models.task import AuditTask, GraphJobStatus, TaskAuditRequest, TaskStep
 from app.services.infra.cache import CacheService
 from app.services.infra.task_reports import TaskReportStore
@@ -20,6 +21,8 @@ from app.services.audit.page_diagnostics import PageDiagnosticsService
 from app.services.audit.platform import PlatformService
 from app.services.audit.schema import SchemaService
 from app.services.audit.seo import SeoAuditService
+from app.services.audit.seo_measurements import SharedAuditEvidence
+from app.services.reporting.audit_report import build_report
 from app.services.audit.geo import GeoAuditService
 from app.services.audit.sgeo import SgeoAuditService
 from app.services.infra.audit_evidence import collect_page_evidence
@@ -49,7 +52,8 @@ class TaskService:
     SITE_CONTENT_STEP_ORDER = ["discovery", "content", "summary"]
     SITE_SEO_STEP_ORDER = ["discovery", "seo", "summary"]
 
-    def __init__(self) -> None:
+    def __init__(self, *, run_live_probes: bool | None = None) -> None:
+        self.run_live_probes = run_live_probes
         self.cache_service = CacheService()
         self.report_store = TaskReportStore()
         self.discovery_service = DiscoveryService()
@@ -71,6 +75,12 @@ class TaskService:
         self.summarizer_service = SummarizerService()
         self.tasks: dict[str, AuditTask] = {}  # 内存任务存储
         self._lock = asyncio.Lock()             # 保护 tasks dict 的并发访问
+
+    def _live_probes_enabled(self) -> bool:
+        if self.run_live_probes is not None:
+            return self.run_live_probes
+        # Injected evidence providers default to offline unless explicitly enabled.
+        return collect_page_evidence is _DEFAULT_COLLECT_PAGE_EVIDENCE
 
     def _step_order_for(self, task_type: str) -> list[str]:
         if task_type == "site_geo_only_audit":
@@ -143,6 +153,7 @@ class TaskService:
                 audit_scope=request.audit_scope,
                 country=request.country,
                 target_keywords=request.target_keywords,
+                include_all=request.include_all,
             )
         except ValueError as exc:
             raise AppError(400, "invalid URL", str(exc)) from exc
@@ -152,6 +163,8 @@ class TaskService:
         task_id = uuid4().hex
         now = self._utcnow()
         step_order = ["page", "summary"] if request.audit_scope == "page" else self._step_order_for(request.task_type)
+        if request.include_all:
+            step_order.insert(2, "companions")
         task = AuditTask(
             task_id=task_id,
             url=request.url,
@@ -162,6 +175,7 @@ class TaskService:
             audit_scope=request.audit_scope,
             country=request.country,
             task_type=request.task_type,
+            include_all=request.include_all,
             mode=request.mode,
             llm=request.llm,
             target_locale=request.target_locale,
@@ -195,8 +209,8 @@ class TaskService:
             task.llm_model_used = self._detect_llm_model_used(cached_record.payload)
             discovery_payload = cached_record.payload.get("discovery") if isinstance(cached_record.payload, dict) else None
             if isinstance(discovery_payload, dict) and discovery_payload.get("asset_summary"):
-                task.site_asset_summary = discovery_payload["asset_summary"]
-                task.storage_backend = discovery_payload["asset_summary"].get("backend", task.storage_backend)
+                task.site_asset_summary = SiteAssetSummary.model_validate(discovery_payload["asset_summary"])
+                task.storage_backend = task.site_asset_summary.backend
             self.tasks[task_id] = task
             await asyncio.to_thread(self.report_store.save, task)
             if self.asset_store.available and task.audit_scope != "page":
@@ -230,6 +244,9 @@ class TaskService:
                 task = await self.asset_store.load_task(task_id)
                 if task is not None:
                     order = ["page", "summary"] if task.audit_scope == "page" else self._step_order_for(task.task_type)
+                    if task.result and task.result.get("companion_reports"):
+                        task.include_all = True
+                        order.insert(2, "companions")
                     task.step_order = order
                     task.steps = self._new_steps(order)
                     for name, step in task.steps.items():
@@ -687,7 +704,7 @@ class TaskService:
         await self._update_step(task, "discovery", "completed", discovery_payload)
         self._schedule_graph_jobs(task, discovery)
         evidence = await collect_page_evidence(discovery, limit)
-        live_probes = collect_page_evidence is _DEFAULT_COLLECT_PAGE_EVIDENCE
+        live_probes = self._live_probes_enabled()
         engine = "sgeo" if combined else "geo"
         service = self.sgeo_audit_service if combined else self.geo_audit_service
         await self._update_step(task, engine, "running")
@@ -700,8 +717,28 @@ class TaskService:
         }
         if combined:
             audit_kwargs["target_keywords"] = task.target_keywords
+        if task.include_all:
+            shared = SharedAuditEvidence(live=live_probes)
+            audit_kwargs["shared"] = shared
         readiness = await service.audit(task.url, discovery, **audit_kwargs)
-        await self._update_step(task, engine, "completed", readiness.model_dump(mode="json"))
+        native = readiness.model_dump(mode="json")
+        await self._update_step(task, engine, "completed", native)
+        snapshot_id = uuid4().hex
+        companions = {}
+        if task.include_all:
+            await self._update_step(task, "companions", "running")
+            # The SGEO pass already evaluated the GEO primitives. Only the
+            # SEO-specific checks need an additional pass over this sample.
+            seo = await self.seo_audit_service.audit(
+                task.url, discovery, mode="standard", page_evidence=evidence, shared=shared,
+                target_keywords=task.target_keywords, feedback_lang=task.feedback_lang,
+                target_locale=task.target_locale, max_pages=limit,
+            )
+            companions = {
+                "seo": build_report("seo", seo.model_dump(mode="json"), snapshot_id),
+                "geo": build_report("geo", shared.geo.model_dump(mode="json"), snapshot_id),
+            }
+            await self._update_step(task, "companions", "completed")
         await self._update_step(task, "observation", "running")
         observation = self.observation_service.build(task.observation).model_dump(mode="json")
         await self._update_step(task, "observation", "completed", observation)
@@ -710,10 +747,13 @@ class TaskService:
         await self._update_step(task, "summary", "completed", summary)
         payload = {
             "url": task.url, "discovery": discovery_payload,
-            engine: readiness.model_dump(mode="json"), "summary": summary,
-            "page_diagnostics": [page.model_dump(mode="json") for page in readiness.pages],
+            engine: native, "summary": summary,
+            "audit_report": build_report(engine, native, snapshot_id),
+            "page_diagnostics": native["pages"],
             "observation": observation,
         }
+        if companions:
+            payload["companion_reports"] = companions
         return payload
 
     async def _run_site_content_task(self, task: AuditTask) -> dict:
@@ -784,15 +824,19 @@ class TaskService:
         self._schedule_graph_jobs(task, discovery)
 
         await self._update_step(task, "seo", "running")
+        limit = task.max_pages if task.full_audit else min(task.max_pages, 8)
+        evidence = await collect_page_evidence(discovery, limit)
         seo = await self.seo_audit_service.audit(
             task.url,
             discovery,
+            page_evidence=evidence,
+            run_live_probes=self._live_probes_enabled(),
             target_keywords=task.target_keywords,
             mode=task.mode,
             llm_config=task.llm,
             feedback_lang=task.feedback_lang,
             target_locale=task.target_locale,
-            max_pages=task.max_pages if task.full_audit else min(task.max_pages, 8),
+            max_pages=limit,
         )
         seo_payload = seo.model_dump()
         await self._update_step(task, "seo", "completed", seo_payload)
@@ -809,5 +853,6 @@ class TaskService:
             "url": task.url,
             "discovery": discovery_payload,
             "seo": seo_payload,
+            "audit_report": build_report("seo", seo_payload, uuid4().hex),
             "summary": summary_payload,
         }

@@ -34,7 +34,7 @@ from app.services.audit.seo_evaluation import (
     absolute,
     index_directives,
 )
-from app.services.audit.seo_measurements import linked_targets, measure_pages
+from app.services.audit.seo_measurements import SharedAuditEvidence, linked_targets, measure_pages, representative_pages
 from app.services.infra.audit_evidence import collect_page_evidence
 from app.utils.heuristics import assess_render_blocking
 from app.utils.html_parser import parse_html
@@ -248,46 +248,24 @@ class SgeoAuditService(GeoAuditService):
         page_evidence=None,
         target_keywords=None,
         run_live_probes: bool | None = None,
+        shared: SharedAuditEvidence | None = None,
         **_,
     ):
         started = perf_counter()
+        if shared is not None and (discovery is None or page_evidence is None):
+            raise ValueError("Shared audits require discovery and page_evidence")
         if isinstance(discovery, dict):
             discovery = DiscoveryResult.model_validate(discovery)
         resolved = discovery or await self.discovery_service.discover(
             url, full_audit=True, max_pages=max_pages, include_backlinks=False,
         )
         live = (page_evidence is None) if run_live_probes is None else bool(run_live_probes)
+        if shared is not None:
+            if run_live_probes is False:
+                shared.live = False
+            live = shared.live
         evidence = page_evidence if page_evidence is not None else await collect_page_evidence(resolved, max_pages)
 
-        # Optional bounded browser/PSI measurement when running live with Playwright or PSI enabled.
-        measurements: dict[str, dict[str, Any]] = {}
-        if live and (settings.allow_playwright or settings.seo_psi_enabled or settings.pagespeed_api_key):
-            representatives = []
-            seen_types: set[str] = set()
-            for item in evidence:
-                if item.html and not item.error and item.status_code == 200 and not UTILITY_PATH.search(urlparse(item.url).path):
-                    if item.page_type not in seen_types:
-                        seen_types.add(item.page_type)
-                        representatives.append(item)
-            if representatives:
-                measurements = await measure_pages(representatives, resolved, live=True)
-                for item in representatives:
-                    rendered = (measurements.get(item.url) or {}).get("rendered")
-                    if rendered and item.rendered_html is None:
-                        item.rendered_html = rendered
-
-        # Reuse observed primitive checks, rather than SEO or GEO dimension scores.
-        geo = await GeoAuditService(self.discovery_service).audit(
-            url,
-            resolved,
-            max_pages=max_pages,
-            feedback_lang=feedback_lang,
-            mode=mode,
-            page_evidence=evidence,
-            run_live_probes=live,
-        )
-
-        # Build Page objects across sampled evidence (+ optional bounded linked targets when live).
         sampled_pages: dict[str, Page] = {}
         for item in evidence:
             try:
@@ -296,7 +274,37 @@ class SgeoAuditService(GeoAuditService):
                 continue
             sampled_pages[item.url] = page_obj
 
+        # Optional bounded browser/PSI measurement when running live with Playwright or PSI enabled.
+        measurements: dict[str, dict[str, Any]] = {}
+        if live and (settings.allow_playwright or settings.seo_psi_enabled or settings.pagespeed_api_key):
+            representatives = representative_pages(sampled_pages.values())
+            if representatives:
+                measurements = await measure_pages(representatives, resolved, live=True)
+                for item in representatives:
+                    rendered = (measurements.get(item.url) or {}).get("rendered")
+                    if rendered and item.rendered_html is None:
+                        item.rendered_html = rendered
+                    elif not rendered:
+                        item.render_note = measurements.get(item.url, {}).get("render_note") or item.render_note
+
+        # Reuse observed primitive checks, rather than SEO or GEO dimension scores.
+        # Retain failed measurements as unknown without a second render attempt.
+        geo = await GeoAuditService(self.discovery_service).audit(
+            url,
+            resolved,
+            max_pages=max_pages,
+            feedback_lang=feedback_lang,
+            mode=mode,
+            page_evidence=evidence,
+            run_live_probes=live,
+            skip_render_urls=set(measurements),
+        )
+
         target_pages = await linked_targets(list(sampled_pages.values()), resolved) if live and sampled_pages else []
+        if shared is not None:
+            shared.geo = geo
+            shared.measurements = measurements
+            shared.targets = target_pages
         page_lookup: dict[str, Page] = {}
         for page_obj in [*target_pages, *sampled_pages.values()]:
             page_lookup[_canonical(page_obj.url)] = page_obj

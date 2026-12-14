@@ -1,16 +1,13 @@
-"""A presentation layer over SGEO v3. The engine owns all scoring decisions."""
+"""Render a frozen server report or replay a legacy SGEO v3 export."""
 from __future__ import annotations
 
 import csv
 import json
+import re
 from collections import Counter
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parents[1]
-with (SKILL / "references/rules.csv").open(encoding="utf-8") as source:
-    RULES = list(csv.DictReader(source))
-VERSION = RULES[0]["version"]
-DIMS = {r["dimension"]: (r["name"], int(r["weight"])) for r in RULES}
 LABELS = {"pass": "通过", "partial": "部分通过", "fail": "未通过", "na": "不适用",
           "unknown": "待核验", "review": "建议复核", "needs_input": "需补充信息",
           "blocked": "存在阻断", "ready": "已就绪", "needs_work": "待改进", "unverified": "待核验"}
@@ -18,22 +15,64 @@ OWNERS = dict(access="技术 / 运维", discovery="SEO / 开发", extraction="�
               semantics="SEO / 开发", answers="内容 / SEO", trust="内容 / 品牌")
 
 
+def legacy_catalog():
+    """Only old exports and the built-in demo rely on the bundled CSV."""
+    with (SKILL / "references/rules.csv").open(encoding="utf-8") as source:
+        rules = list(csv.DictReader(source))
+    specs = {r["dimension"]: (r["name"], int(r["weight"]) / 100) for r in rules}
+    return specs, rules
+
+
 def verify_engine(service):
+    specs, rules = legacy_catalog()
     actual = [(rid, key, pts, label) for rid, key, pts, label, _ in service.RULES]
-    expected = [(r["id"], r["dimension"], int(r["points"]), r["label"]) for r in RULES]
-    dims = [(k, (v[1], v[0])) for k, v in service.DIMENSIONS.items()]
-    if service.SCORING_VERSION != VERSION or actual != expected or dims != list(DIMS.items()):
+    expected = [(r["id"], r["dimension"], int(r["points"]), r["label"]) for r in rules]
+    dims = [(k, (v[1], v[0] / 100)) for k, v in service.DIMENSIONS.items()]
+    if service.SCORING_VERSION != rules[0]["version"] or actual != expected or dims != list(specs.items()):
         raise ValueError("本机引擎规则与参考清单不同，请先核实版本、维度与分值")
 
 
-def verified_checks(data):
+def snapshot_catalog(s, report):
+    """Validate the projection against its own task, never against today's rubric."""
+    if report["kind"] != "sgeo" or report["schema_version"] != "1.0":
+        raise ValueError("不支持此报告结构，请更新客户端")
+    if (any(report[k] != s[k] for k in ("scoring_version", "score", "score_range", "status", "provisional"))
+            or any(report[k] != s["coverage"][k] for k in ("sampled_pages", "evidence_coverage"))):
+        raise ValueError("SGEO 报告与任务摘要不一致")
+    if s["score"] is not None and not 0 <= s["score"] <= 100:
+        raise ValueError("SGEO 总分超出范围")
+    if (len(report["pages"]) != len(s["pages"]) or
+            any(a["url"] != b["url"] or a["score"] != b["score"] for a, b in zip(report["pages"], s["pages"]))):
+        raise ValueError("SGEO 采样页面不一致")
+    specs = {}
+    for dim in report["dimensions"]:
+        key = dim["key"]
+        if (key in specs or not 0 <= dim["weight"] <= 1 or dim["weight"] != s["dimensions"][key]["weight"]
+                or dim["score"] != s["dimensions"][key]["score"]):
+            raise ValueError(f"SGEO 维度异常 · {key}")
+        specs[key] = (dim["label"], dim["weight"])
+    if set(specs) != set(s["dimensions"]):
+        raise ValueError("SGEO 维度不一致")
+    rules = []
+    for c in report["checks"]:
+        key, rid = c["dimension"], c["id"]
+        if not re.fullmatch(r"[a-zA-Z0-9._-]{1,128}", rid) or not 0 <= c["max_points"] <= 100:
+            raise ValueError(f"SGEO 规则异常 · {rid}")
+        rules.append(dict(id=rid, dimension=key, label=c["label"], name=specs[key][0],
+                          points=c["max_points"], snapshot=c))
+    if len({r["id"] for r in rules}) != len(rules):
+        raise ValueError("SGEO 规则编号重复")
+    return specs, rules
+
+
+def verified_checks(data, specs, rules):
     dims = data["dimensions"]
-    if set(dims) != set(DIMS):
+    if set(dims) != set(specs):
         raise ValueError("结果缺少 SGEO 六维数据或维度不匹配")
     checks = {}
-    for key, (_, weight) in DIMS.items():
+    for key, (_, weight) in specs.items():
         d = dims[key]
-        if d["weight"] != weight / 100 or d["key"] != key:
+        if d["weight"] != weight or d["key"] != key:
             raise ValueError(f"维度权重或标识异常 · {key}")
         if d["score"] is not None and not 0 <= d["score"] <= 100:
             raise ValueError(f"维度分异常 · {key}")
@@ -42,16 +81,16 @@ def verified_checks(data):
                     "pass", "partial", "fail", "unknown", "na"):
                 raise ValueError(f"重复或错位的检查项 · {c['id']}")
             checks[c["id"]] = c
-    if len(checks) != len(RULES):
+    if len(checks) != len(rules):
         raise ValueError("SGEO 检查项数量与当前清单不符")
-    for rule in RULES:
+    for rule in rules:
         c = checks[rule["id"]]
-        if c["max_points"] != int(rule["points"]) or c["dimension"] != rule["dimension"]:
+        if c["max_points"] != float(rule["points"]) or c["dimension"] != rule["dimension"]:
             raise ValueError(f"规则分值或归属不符 · {rule['id']}")
     return checks
 
 
-def verify_summary(s):
+def verify_legacy_summary(s):
     # Check imported totals against the engine's recorded points, not rounded display scores.
     measured = []
     for d in s["dimensions"].values():
@@ -71,27 +110,33 @@ def verify_summary(s):
             raise ValueError("总分与六维已测积分不一致，请重新导出完整任务")
     elif s["score"] is not None:
         raise ValueError("没有已测维度时无法给分")
-    if not 0 <= s["coverage"]["evidence_coverage"] <= 1 or len(s["score_range"]) != 2:
-        raise ValueError("缺少有效的覆盖率或分数区间")
     blocked = {b["url"] for b in s["blockers"]}
-    if (len(blocked) != s["coverage"]["blocked_pages"] or bool(blocked) != (s["status"] == "blocked")
-            or s["provisional"] != (not s["pages"] or bool(s["coverage"]["unknown_checks"]))):
+    if (bool(blocked) != (s["status"] == "blocked") or
+            s["provisional"] != (not s["pages"] or bool(s["coverage"]["unknown_checks"]))):
         raise ValueError("阻断或暂定状态与覆盖统计不一致")
 
 
-def prepare(s):
-    if s["scoring_version"] != VERSION:
-        raise ValueError(f"仅接受 {VERSION}，当前为 {s['scoring_version']}，请使用同版本重新诊断")
-    checks = verified_checks(s)
-    verify_summary(s)
-    pages = [(p, verified_checks(p)) for p in s["pages"]]
+def prepare(s, report=None):
+    if report is None:
+        specs, rules = legacy_catalog()
+        if s["scoring_version"] != rules[0]["version"]:
+            raise ValueError("该版本需导入附带 audit_report 的完整任务")
+        verify_legacy_summary(s)
+    else:
+        specs, rules = snapshot_catalog(s, report)
+    if not 0 <= s["coverage"]["evidence_coverage"] <= 1 or len(s["score_range"]) != 2:
+        raise ValueError("缺少有效的覆盖率或分数区间")
+    checks = verified_checks(s, specs, rules)
+    pages = [(p, verified_checks(p, specs, rules)) for p in s["pages"]]
     if len(pages) != s["coverage"]["sampled_pages"]:
         raise ValueError("逐页数据与样本数量不符")
+    if len({b["url"] for b in s["blockers"]}) != s["coverage"]["blocked_pages"]:
+        raise ValueError("阻断页面数量与汇总不符")
     if Counter((p["url"], c["id"]) for p, cs in pages for c in cs.values() if c["blocker"]) != Counter(
             (b["url"], b["check_id"]) for b in s["blockers"]):
         raise ValueError("逐页阻断与汇总不符")
     rows = []
-    for rule in RULES:
+    for rule in rules:
         rid, key = rule["id"], rule["dimension"]
         check = checks[rid]
         observations = [(p, cs[rid]) for p, cs in pages]
@@ -103,14 +148,37 @@ def prepare(s):
         pending = [(p, c) for p, c in observations if c["status"] == "unknown"]
         if bool(check["blocker"]) != any(c["blocker"] for p, c in observations):
             raise ValueError(f"阻断状态不一致 · {rid}")
-        priority = ("P0" if check["blocker"] else "P1" if key in ("access", "discovery", "extraction") else "P2")
+        priority = ""
+        if report is not None:
+            snap = rule["snapshot"]
+            if snap["status"] != check["status"]:
+                raise ValueError(f"SGEO 检查状态不一致 · {rid}")
+            check = dict(check, recommendation=snap["recommendation"])
+        elif affected:
+            priority = ("P0" if check["blocker"] else "P1" if key in ("access", "discovery", "extraction") else "P2")
         rows.append(dict(**rule, check=check, counts=counts, owner=OWNERS[key], observations=observations,
-                         affected=affected, pending=pending, priority=priority if affected else "",
+                         affected=affected, pending=pending, priority=priority,
                          tested=counts["pass"] + counts["partial"] + counts["fail"]))
     if sum(len(r["pending"]) for r in rows) != s["coverage"]["unknown_checks"]:
         raise ValueError("待核验数量与逐页证据不一致")
-    issues = sorted((r for r in rows if r["affected"]), key=lambda r: (r["priority"], -len(r["affected"])))
-    return rows, issues
+    affected_rows = {r["id"]: r for r in rows if r["affected"]}
+    if report is None:
+        issues = sorted(affected_rows.values(), key=lambda r: (r["priority"], -len(r["affected"])))
+    else:
+        issues = []
+        for issue in report["issues"]:
+            row = affected_rows.pop(issue["id"], None)
+            if row is None or issue["priority"] not in {"P0", "P1", "P2"}:
+                raise ValueError("SGEO 问题编号或优先级异常")
+            if set(issue["urls"]) != {p["url"] for p, _ in row["affected"]}:
+                raise ValueError("SGEO 问题的影响页面与证据不一致")
+            row["priority"] = issue["priority"]
+            row["check"].update(recommendation=issue["recommendation"],
+                                acceptance_criteria=issue["acceptance_criteria"])
+            issues.append(row)
+        if affected_rows:
+            raise ValueError("SGEO 问题清单与逐页证据不一致")
+    return specs, rows, issues
 
 
 def score(value):
@@ -123,6 +191,14 @@ def pct(value):
 
 def title(record):
     return ("模拟示例 · " if record.get("demo") else "") + record["url"]
+
+
+def trace(record):
+    if not record.get("audit_report"):
+        return ""
+    from site_report import trace as report_trace
+    task = f"任务 {record['task_id']}  ·  " if record.get("task_id") else ""
+    return task + report_trace(record["audit_report"])
 
 
 def status(s):
@@ -177,7 +253,7 @@ def fact(c):
     if c["status"] == "unknown":
         return evidence.get("reason") or evidence.get("error") or "未取得有效证据，需按相同条件补测"
     pieces = []
-    for entry in FIELDS[c["id"][-3:]].split():
+    for entry in FIELDS.get(c["id"].removeprefix("SGEO-"), "").split():
         key, label = entry.split("/")
         if key not in evidence:
             continue
@@ -206,9 +282,14 @@ def generate(record, folder):
     from web_report import html_report, radar
     from workbook import workbook
 
-    rows, issues = prepare(record["sgeo"])
-    chart = radar(record)
-    html = html_report(record, rows, issues)
+    s, report = record["sgeo"], record.get("audit_report")
+    if report is not None and set(s["dimensions"]) != set(OWNERS):
+        from site_report import generate as generic_report
+        snapshot_catalog(s, report)
+        return generic_report(record, folder)
+    specs, rows, issues = prepare(s, report)
+    chart = radar(record, specs)
+    html = html_report(record, specs, rows, issues)
     folder = Path(folder)
     if folder.exists() and any(folder.iterdir()):
         raise ValueError("报告目录非空，请指定新目录以保留历史结果")
@@ -216,4 +297,4 @@ def generate(record, folder):
     (folder / "sgeo.json").write_text(json.dumps(record, ensure_ascii=False, allow_nan=False), encoding="utf-8")
     (folder / "radar.svg").write_text(chart, encoding="utf-8")
     (folder / "report.html").write_text(html, encoding="utf-8")
-    workbook(folder / "issues.xlsx", record, rows, issues)
+    workbook(folder / "issues.xlsx", record, specs, rows, issues)

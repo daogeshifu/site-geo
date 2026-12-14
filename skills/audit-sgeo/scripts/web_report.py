@@ -6,10 +6,11 @@ from math import cos, pi, sin
 from string import Template
 from urllib.parse import urlsplit
 
-from report import DIMS, LABELS, SKILL, VERSION, fact, score, status, title
+from report import LABELS, OWNERS, SKILL, fact, score, status, title, trace
 
-COLORS = dict(zip(DIMS, ("#6693ed", "#52b98e", "#dba632", "#9975de", "#db697d", "#4faab6")))
-AXES = ["技术", "索引", "渲染", "结构化", "内容", "信任"]
+COLORS = dict(zip(OWNERS, ("#6693ed", "#52b98e", "#dba632", "#9975de", "#db697d", "#4faab6")))
+AXIS_LABELS = {"技术SEO": "技术", "索引与站内架构": "索引", "渲染与内容提取": "渲染",
+               "结构化数据与TDK": "结构化", "内容SEO与答案适配": "内容", "E-E-A-T与时效": "信任"}
 KINDS = {"homepage": "首页", "product": "产品页", "service": "服务页", "category": "品类页",
          "documentation": "文档页", "article": "文章页", "case_study": "案例页", "contact": "联系页",
          "about": "关于我们", "faq": "常见问题", "comparison": "对比页", "other": "普通页面"}
@@ -44,26 +45,21 @@ def link(url):
 
 
 def short(r):
-    return NAMES.get(r["id"][-3:], r["label"])
+    if "snapshot" in r:
+        return r["label"].split("、")[0]
+    return NAMES.get(r["id"].removeprefix("SGEO-"), r["label"])
 
 
 def pct(n):
     return f"{n * 100:.2f}".rstrip("0").rstrip(".") + "%"
 
 
-def dim_name(key):
-    return DIMS[key][0].split("：")[-1]
+def dim_name(specs, key):
+    return specs[key][0].split("：")[-1]
 
 
 def kind(p):
     return KINDS.get(p["page_type"], p["page_type"])
-
-
-def grade(value):
-    if value is None:
-        return "—"
-    return next(label for ceil, label in [(24, "弱"), (44, "较弱"), (64, "一般"), (84, "良好"), (100, "强")]
-                if round(value) <= ceil)
 
 
 def bar(value):
@@ -75,11 +71,11 @@ def tr(*values, attrs=""):
     return f'<tr {attrs}>' + "".join(f"<td>{v}</td>" for v in values) + "</tr>"
 
 
-def radar(record, *, inline=False):
+def radar(record, specs, *, inline=False):
     """Compact labels in the overview, full dimension names in the standalone SVG."""
     dims = record["sgeo"]["dimensions"]
-    values = [dims[k]["score"] for k in DIMS]
-    names = AXES if inline else [dim_name(k) for k in DIMS]
+    values = [dims[k]["score"] for k in specs]
+    names = [dim_name(specs, k) for k in specs]
     cx, cy, radius = (150, 153, 91) if inline else (280, 201, 134)
     width, height = cx * 2, cy * 2
     positions = ([(150, 21), (262, 86), (262, 213), (150, 276), (38, 213), (38, 86)]
@@ -92,7 +88,7 @@ def radar(record, *, inline=False):
     def poly(nums):
         return " ".join(point(i, n) for i, n in enumerate(nums))
 
-    desc = "，".join(f"{dim_name(k)} {score(dims[k]['score'])}" for k in DIMS)
+    desc = "，".join(f"{name} {score(value)}" for name, value in zip(names, values))
     parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
              f'viewBox="0 0 {width} {height}" role="img" aria-label="{h(desc)}" '
              'font-family="PingFang SC, Microsoft YaHei, sans-serif" text-anchor="middle">'
@@ -106,12 +102,16 @@ def radar(record, *, inline=False):
     if None not in values:
         parts.append(f'<polygon points="{poly(values)}" fill="#5084ea" fill-opacity=".12" '
                      'stroke="#487ae0" stroke-width="2.7" stroke-linejoin="round"/>')
-    for i, (key, name, (x, y), value) in enumerate(zip(DIMS, names, positions, values)):
+    for i, (key, name, (x, y), value) in enumerate(zip(specs, names, positions, values)):
         if value is not None:
             a, b = point(i, value).split(",")
             parts.append(f'<circle cx="{a}" cy="{b}" r="4" fill="#487ae0" stroke="white" stroke-width="2"/>')
         label = score(value) if value is not None else ("待核验" if dims[key]["applicable_points"] else "不适用")
-        parts.append(f'<text x="{x}" y="{y}" font-size="14" fill="#32445b">{name}</text>'
+        limit = 4 if inline else 11
+        caption = AXIS_LABELS.get(name, name) if inline else name
+        if len(caption) > limit:
+            caption = caption[:limit-1] + "…"
+        parts.append(f'<text x="{x}" y="{y}" font-size="14" fill="#32445b">{h(caption)}<title>{h(name)}</title></text>'
                      f'<text x="{x}" y="{y+19}" font-size="{15 if inline else 18}" font-weight="700" fill="#172942">{label}</text>')
     if not inline and record.get("demo"):
         parts.append('<text x="55" y="388" font-size="12" fill="#935522">模拟示例</text>')
@@ -135,7 +135,7 @@ def issue_row(r, page_ids):
     detail = f'未通过 {count["fail"]} 页 · 部分通过 {count["partial"]} 页'
     if blocked:
         detail += f" · 阻断 {blocked} 页"
-    return tr(f'<b>{h(r["label"])}</b><small>{r["name"]}</small><code>{r["id"]}</code>',
+    return tr(f'<b>{h(r["label"])}</b><small>{h(r["name"])}</small><code>{r["id"]}</code>',
               f'<span class="priority {pri}">{pri}</span><small>重要程度 · {label}</small>',
               f'<b>影响 {len(pairs)} 页</b> / 已测 {r["tested"]} 页<small>{detail}</small>'
               f'<details><summary>查看逐页证据</summary>{examples(pairs, page_ids)}</details>',
@@ -145,6 +145,8 @@ def issue_row(r, page_ids):
 
 
 def rule_state(r):
+    if "snapshot" in r:
+        return r["snapshot"]["status"]
     if r["affected"]:
         return r["check"]["status"]
     if r["pending"]:
@@ -163,7 +165,7 @@ def rule_info(r):
     if r["pending"]:
         jump += ' <a href="#pending">待核验 ↗</a>'
     flag = '<small class="fail">涉及阻断</small>' if r["priority"] == "P0" else ""
-    return tr(f'<code>{r["id"]}</code><small>{r["points"]} 分</small>', r["name"], h(r["label"]),
+    return tr(f'<code>{r["id"]}</code><small>{float(r["points"]):g} 分</small>', h(r["name"]), h(r["label"]),
               f'<span class="tag {state}">{LABELS[state]}</span>{flag}', counts + f"<small>{jump}</small>",
               proof, attrs=f'id="check-{r["id"]}"')
 
@@ -178,39 +180,38 @@ def cloud(rules):
     return '<div class="cloud">' + ("".join(words) or "<small>暂无对应信号</small>") + "</div>"
 
 
-def dimensions(s, rows):
+def dimensions(s, specs, rows):
     chips, bars, cards, snapshots = [], [], [], []
-    weight_sum = sum(d["weight"] for d in s["dimensions"].values() if d["measured_points"])
-    for key, (name, weight) in DIMS.items():
+    for key, (name, weight) in specs.items():
         d = s["dimensions"][key]
         v = d["score"]
         value = score(v)
         coverage = pct(d["evidence_coverage"]) if d["applicable_points"] else "不适用"
-        contribution = (d["earned_points"] / d["measured_points"] * d["weight"] / weight_sum * 100
-                        if d["measured_points"] else None)
         tone = f'style="--tone:{COLORS[key]}"'
-        chips.append(f'<a href="#dim-{key}" {tone}><span class="dot">{dim_name(key)}</span><b>{value}</b></a>')
-        bars.append(tr(f'<span class="dot">{dim_name(key)}</span>', grade(v), bar(v), value, attrs=tone))
+        caption = h(dim_name(specs, key))
+        chips.append(f'<a href="#dim-{key}" {tone}><span class="dot">{caption}</span><b>{value}</b></a>')
+        bars.append(tr(f'<span class="dot">{caption}</span>', pct(weight), bar(v), value, attrs=tone))
         points = " / ".join(f'{d[field]:g}' for field in ("earned_points", "measured_points", "applicable_points"))
-        cards.append(f'<article class="card" id="dim-{key}" {tone}><div class="between"><b>{name}</b>'
-                     f'<span class="tag">{weight}%</span></div><div class="scoreline"><b>{value}</b>{grade(v)}</div>'
-                     f'<div class="mini"><div>综合贡献<b>{score(contribution)}</b></div>'
+        cards.append(f'<article class="card" id="dim-{key}" {tone}><div class="between"><b>{h(name)}</b>'
+                     f'<span class="tag">{pct(weight)}</span></div><div class="scoreline"><b>{value}</b> / 100</div>'
+                     f'<div class="mini"><div>检查项<b>{len(d["checks"])}</b></div>'
                      f'<div>证据覆盖<b>{coverage}</b></div></div><small>已获 / 已测 / 适用积分　{points}</small>'
                      f'<a href="#snapshot-{key}">查看本维度检查项 ↗</a></article>')
         checks = "".join(f'<div class="between"><a href="#check-{r["id"]}">{h(short(r))}</a>'
                          f'<span class="tag {rule_state(r)}">{LABELS[rule_state(r)]}</span></div>'
                          for r in rows if r["dimension"] == key)
-        snapshots.append(f'<article class="card" id="snapshot-{key}"><h4>{name}</h4>'
-                         f'<small>维度分 {value} · 权重 {weight}%</small>{checks}</article>')
+        snapshots.append(f'<article class="card" id="snapshot-{key}"><h4>{h(name)}</h4>'
+                         f'<small>维度分 {value} · 权重 {pct(weight)}</small>{checks}</article>')
     return dict(chips="".join(chips), bars="".join(bars), dimensions="".join(cards), snapshots="".join(snapshots))
 
-def page_card(index, page, lookup):
+def page_card(index, page, specs, lookup):
     metrics, body, findings, pending = [], [], 0, 0
-    for key in DIMS:
+    for key in specs:
         d = page["dimensions"][key]
         v = d["score"]
+        caption = h(dim_name(specs, key))
         metrics.append(f'<div class="page-metric" style="--tone:{COLORS[key]}"><div class="between">'
-                       f'{dim_name(key)}<b>{score(v)}</b></div>{bar(v)}</div>')
+                       f'{caption}<b>{score(v)}</b></div>{bar(v)}</div>')
         pairs = []
         for c in d["checks"]:
             if c.get("blocker") or c["status"] in ("fail", "partial"):
@@ -227,7 +228,7 @@ def page_card(index, page, lookup):
                 action = ("在相同地区和渲染条件下补测，保留原始证据。" if c["status"] == "unknown"
                           else c.get("recommendation") or r["check"]["recommendation"])
                 right.append(f'<p><code>{r["id"]}</code> {h(action)}</p>')
-            body.append(f'<div><b>{dim_name(key)}</b>{"".join(left)}</div><div>{"".join(right)}</div>')
+            body.append(f'<div><b>{caption}</b>{"".join(left)}</div><div>{"".join(right)}</div>')
     state = "有阻断" if page.get("blockers") else "暂定评分" if page.get("status") == "provisional" else "页面总分"
     content = ('<div class="page-body"><h5>发现的问题与待核验记录</h5><h5>修复建议</h5>' + "".join(body) + '</div>'
                if body else '<p>未记录问题或待核验项。</p>')
@@ -273,7 +274,7 @@ def inventory(pages, links):
 
 
 def platforms(rows):
-    checks = next(r["observations"] for r in rows if r["id"] == "SGEO-002")
+    checks = next((r["observations"] for r in rows if r["id"] == "SGEO-002"), [])
     policies = [c["evidence"].get("policies") or {} for _, c in checks]
     names = sorted(set().union(*(p.keys() for p in policies if isinstance(p, dict))))
     blocks = []
@@ -297,10 +298,10 @@ def actions(issues):
     return dict(risks="".join(risks) or empty, wins="".join(wins) or empty)
 
 
-def overview(record, issues, counts):
+def overview(record, specs, issues, counts):
     s = record["sgeo"]
     cov = s["coverage"]
-    scored = [(s["dimensions"][k]["score"], dim_name(k)) for k in DIMS if s["dimensions"][k]["score"] is not None]
+    scored = [(s["dimensions"][k]["score"], dim_name(specs, k)) for k in specs if s["dimensions"][k]["score"] is not None]
     summary = f'本次抽样 {len(s["pages"])} 页，覆盖 {len(cov["page_type_counts"])} 种页型。'
     if s["score"] is None:
         summary += "暂无可评分证据。"
@@ -330,7 +331,7 @@ def overview(record, issues, counts):
     return dict(summary=h(summary), mode="规则版", interpret_title="优先建议", interpret=h(note))
 
 
-def html_report(record, rows, issues):
+def html_report(record, specs, rows, issues):
     s = record["sgeo"]
     cov, pages = s["coverage"], s["pages"]
     context = record.get("report_context", {})
@@ -344,8 +345,10 @@ def html_report(record, rows, issues):
     queue = "".join(tr(r["id"], h(r["label"]), len(r["pending"]), examples(r["pending"], ids)) for r in pending)
     advisory = "".join(tr(h(a["title"]), h(LABELS.get(a["status"], a["status"])), h(a["note"]))
                        for a in s.get("advisories", []))
-    advisory += tr("SGEO-004", "持续观测", "跨时段复测响应与正文稳定性，单次采样不计分。")
-    options = "".join(f'<option value="{k}">{v[0]}</option>' for k, v in DIMS.items())
+    monitoring = (s.get("auxiliary") or {}).get("continuous_monitoring")
+    if monitoring:
+        advisory += tr("持续观测", "不计分", h(monitoring))
+    options = "".join(f'<option value="{k}">{h(v[0])}</option>' for k, v in specs.items())
     controls = "".join(f'<option value="{p}">{p}（{priorities[p]}）</option>' for p in ("P0", "P1", "P2"))
     site = urlsplit(record["url"]).hostname if web_url(record["url"]) else record["url"]
     stamp = record.get("completed_at")
@@ -363,19 +366,20 @@ def html_report(record, rows, issues):
     return Template((assets / "report.html").read_text(encoding="utf-8")).substitute(
         css=(assets / "report.css").read_text(encoding="utf-8"),
         javascript=(assets / "report.js").read_text(encoding="utf-8"),
-        title=h(title(record)), site=h(site), version=VERSION, score=score(s["score"]), status=h(status(s)),
+        title=h(title(record)), site=h(site), version=h(s["scoring_version"]), score=score(s["score"]), status=h(status(s)),
         sample='<span class="tag demo">模拟示例</span>' if record.get("demo") else "",
         region=h(region), pages=len(pages), ntypes=len(cov["page_type_counts"]),
         coverage=pct(cov["evidence_coverage"]), bounds=" – ".join(map(score, s["score_range"])),
-        blocked=cov["blocked_pages"], pending=cov["unknown_checks"], chart=radar(record, inline=True),
+        blocked=h(cov["blocked_pages"]), pending=h(cov["unknown_checks"]),
+        chart=radar(record, specs, inline=True),
         nrules_pending=len(pending), nissues=len(issues), controls=controls, options=options, badges=badges,
         issues="".join(issue_row(r, ids) for r in issues), empty="hidden" if issues else "",
         good=cloud(passed), risk=cloud(risk), scope=link(cov.get("scope") or record["url"]), types=h(types),
-        rule_count=len(rows), checklist="".join(rule_info(r) for r in rows),
+        rule_count=len(rows), checklist="".join(rule_info(r) for r in rows), trace=h(trace(record)),
         coverage_stats=f"{len(passed)} 项通过 · {len(issues)} 项待优化 · {len(pending)} 项含待核验页面 · {na} 项不适用",
         queue=queue or '<tr><td colspan="4">无待核验记录</td></tr>', advisory=advisory,
         bots=platforms(rows), has_pages="hidden" if pages else "",
-        page_cards="".join(page_card(i, p, lookup) for i, p in enumerate(pages, 1)),
-        **inventory(pages, context.get("links", [])), **overview(record, issues, priorities),
-        **dimensions(s, rows), **actions(issues),
+        page_cards="".join(page_card(i, p, specs, lookup) for i, p in enumerate(pages, 1)),
+        **inventory(pages, context.get("links", [])), **overview(record, specs, issues, priorities),
+        **dimensions(s, specs, rows), **actions(issues),
     )

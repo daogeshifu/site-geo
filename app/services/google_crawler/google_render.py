@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Awaitable, Callable
 from typing import Any
 from urllib.parse import urlparse
 
 from app.core.config import settings
+from app.services.crawlers.catalog import GOOGLEBOT_SMARTPHONE_UA
 from app.services.crawlers.http import visible_request_headers, visible_response_headers
 from app.services.google_crawler.common import (
     inspect_html,
@@ -13,7 +13,6 @@ from app.services.google_crawler.common import (
     request_http_metadata,
     status_from_issues,
 )
-from app.services.google_crawler.googlebot import GOOGLEBOT_SMARTPHONE_UA
 from app.utils.public_url import normalize_public_url
 
 
@@ -155,10 +154,8 @@ class GoogleRenderService:
         *,
         user_agent: str,
         initial_html: str = "",
-        agent_token: str = "Googlebot",
         mobile: bool = True,
         measure_overlay: bool = False,
-        allow_resource: Callable[[str], Awaitable[bool]] | None = None,
     ) -> dict[str, Any]:
         """Capture actual Chromium evidence without running an SEO assessment."""
         normalized = await normalize_public_url(url)
@@ -224,7 +221,7 @@ class GoogleRenderService:
                             blocked_private_resources.append(request_url)
                         return False
                     validated_origins.add(origin)
-                return allow_resource is None or await allow_resource(request_url)
+                return True
 
             async def guard_route(route: Any) -> None:
                 request_url = route.request.url
@@ -234,43 +231,6 @@ class GoogleRenderService:
                     await route.abort("blockedbyclient")
 
             await context.route("**/*", guard_route)
-            if allow_resource:
-                # Playwright only routes the first request of a server redirect.
-                # Chromium exposes each subsequent hop before it leaves the browser.
-                session = await context.new_cdp_session(page)
-
-                async def guard_browser_request(event: dict) -> None:
-                    params: dict[str, Any] = {"requestId": event["requestId"]}
-                    command = "Fetch.continueRequest"
-                    if event.get("redirectedRequestId") and not await resource_allowed(event["request"]["url"]):
-                        command = "Fetch.failRequest"
-                        params["errorReason"] = "BlockedByClient"
-                    elif agent_token == "Googlebot":
-                        # Googlebot normally omits Accept-Language, unlike a desktop browser.
-                        params["headers"] = [
-                            {"name": name, "value": value}
-                            for name, value in event["request"]["headers"].items()
-                            if name.lower() != "accept-language"
-                        ]
-                    try:
-                        await session.send(command, params)
-                    except PlaywrightError:
-                        if not page.is_closed():
-                            raise
-
-                session.on("Fetch.requestPaused", guard_browser_request)
-                await session.send("Fetch.enable", {"patterns": [
-                    {"urlPattern": "http://*"}, {"urlPattern": "https://*"},
-                ]})
-
-                async def guard_socket(route: Any) -> None:
-                    target = route.url.replace("wss://", "https://", 1).replace("ws://", "http://", 1)
-                    if await resource_allowed(target):
-                        route.connect_to_server()
-                    else:
-                        await route.close()
-
-                await context.route_web_socket("**/*", guard_socket)
             page.on(
                 "console",
                 lambda message: console_errors.append(message.text[:500])
@@ -340,8 +300,8 @@ class GoogleRenderService:
                 await browser.close()
 
         elapsed_ms = int((time.perf_counter() - started_at) * 1000)
-        initial = inspect_html(initial_html, normalized, agent_token=agent_token)
-        rendered = inspect_html(rendered_html, final_url, agent_token=agent_token)
+        initial = inspect_html(initial_html, normalized)
+        rendered = inspect_html(rendered_html, final_url)
         rendered_html_result = _rendered_html_snapshot(rendered_html)
         word_delta = rendered["word_count"] - initial["word_count"]
         link_delta = rendered["internal_link_count"] - initial["internal_link_count"]

@@ -15,6 +15,7 @@ from starlette.responses import Response
 from app.api.demo_access import authenticate_api_token, get_api_token
 from app.models.responses import error_response
 from app.services.infra.demo_tokens import demo_token_store
+from app.services.infra.task_reports import TASK_ID_PATTERN
 
 
 logger = logging.getLogger(__name__)
@@ -26,6 +27,9 @@ _PUBLIC_API_PATHS = {
 _ROUTE_AUTH_PATHS = {
     "/api/v1/demo/verify-token",
 }
+_RULE_READ_PATHS = {
+    "/api/v1/rules", "/api/v1/rules/seo", "/api/v1/rules/geo", "/api/v1/rules/sgeo",
+}
 _PUBLIC_REPORT_PATH = re.compile(
     r"^/api/v1/public/reports/[A-Za-z0-9_-]{8,128}"
     r"(?:/pages(?:/[A-Za-z0-9_-]+/source)?|/report)?$"
@@ -34,6 +38,16 @@ _PUBLIC_REPORT_PATH = re.compile(
 
 def is_public_report_request(method: str, path: str) -> bool:
     return method in {"GET", "HEAD"} and bool(_PUBLIC_REPORT_PATH.fullmatch(path))
+
+
+def _is_unmetered_read(method: str, path: str) -> bool:
+    """Only authenticated task polling and rule lookups are exempt from the call quota."""
+    if method != "GET":
+        return False
+    prefix = "/api/v1/tasks/"
+    return path in _RULE_READ_PATHS or (
+        path.startswith(prefix) and bool(TASK_ID_PATTERN.fullmatch(path[len(prefix):]))
+    )
 
 
 def _request_id(request: Request) -> str:
@@ -78,7 +92,10 @@ class ApiTokenAuditMiddleware(BaseHTTPMiddleware):
         started = time.perf_counter()
         request_id = _request_id(request)
         token, transport = get_api_token(request)
-        auth = authenticate_api_token(token, transport, consume=path not in _ROUTE_AUTH_PATHS)
+        auth = authenticate_api_token(
+            token, transport, consume=path not in _ROUTE_AUTH_PATHS,
+            quota_exempt=_is_unmetered_read(request.method, path),
+        )
         request.state.api_token_auth = auth
         request.state.request_id = request_id
 

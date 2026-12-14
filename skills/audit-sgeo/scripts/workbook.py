@@ -8,10 +8,10 @@ from unicodedata import east_asian_width
 
 import xlsxwriter
 
-from report import DIMS, LABELS, VERSION, compact, fact, pct, score, status, title
+from report import LABELS, compact, fact, pct, score, status, title, trace
 
 
-def workbook(path, rec, rows, issues):
+def workbook(path, rec, specs, rows, issues):
     s = rec["sgeo"]
     cov = s["coverage"]
     with xlsxwriter.Workbook(str(path), {"strings_to_formulas": False, "strings_to_urls": False,
@@ -43,11 +43,13 @@ def workbook(path, rec, rows, issues):
             return ws
 
         overview = sheet("诊断概览", [31, 11, 13, 16, 16, 16, 16, 16, 16])
-        overview.merge_range("A1:I1", f"SGEO  网站六维诊断    /    {VERSION}", navy)
+        overview.merge_range("A1:I1", f"SGEO  网站六维诊断    /    {s['scoring_version']}", navy)
         overview.set_row(0, 38)
-        overview.merge_range("A2:I2", title(rec), band)
+        overview.merge_range("A2:I2", "", band)
+        overview.write_string("A2", title(rec), band)
         overview.set_row(1, 33)
-        overview.merge_range("A3:I3", "    ·    ".join(filter(None, [
+        overview.merge_range("A3:I3", "", muted)
+        overview.write_string("A3", "    ·    ".join(filter(None, [
             rec["country"], rec["target_locale"], rec["completed_at"], "缓存结果" if rec["cached"] else "",
             status(s), "分数区间 " + " – ".join(map(score, s["score_range"]))])), muted)
         overview.set_row(2, 26)
@@ -68,14 +70,14 @@ def workbook(path, rec, rows, issues):
         overview.write_row("A8", ["诊断维度", "权重", "得分", "证据覆盖"], head)
         overview.set_row(7, 28)
         names, values = [], []
-        for i, (key, (name, weight)) in enumerate(DIMS.items(), 8):
+        for i, (key, (name, weight)) in enumerate(specs.items(), 8):
             d = s["dimensions"][key]
             names.append(name.split("：")[-1])
             values.append(d["score"])
             bg = "#F1F6FA" if i % 2 == 0 else "#FAFCFD"
             overview.set_row(i, 36)
-            overview.write(i, 0, names[-1], fmt(bg, bold=True))
-            overview.write(i, 1, weight / 100, fmt(bg, align="center", num="0%"))
+            overview.write_string(i, 0, names[-1], fmt(bg, bold=True))
+            overview.write(i, 1, weight, fmt(bg, align="center", num="0%" if round(weight, 2) == weight else "0.00%"))
             overview.write(i, 2, d["score"], fmt(bg, "#006F65", 12, True, "center", "0.00"))
             overview.write(i, 3, d["evidence_coverage"] if d["applicable_points"] else "不适用",
                            fmt(bg, align="center", num="0.00%"))
@@ -96,11 +98,13 @@ def workbook(path, rec, rows, issues):
             overview.merge_range("E15:I15", "维度缺分，请查看 radar.svg 的已测点。", muted)
         notes = [
             "优先复核  " + issues[0]["id"] + "　" + issues[0]["label"] if issues else "暂无已确认问题，请核对证据覆盖率。",
-            "总分按已测维度的有效权重计算。未知项仅影响证据覆盖与区间，整维未测时保留空白。站内就绪度不能证明实际收录、排名或 AI 引用。",
+            "分数和权重均取自本次诊断结果，未测维度保留空白。收录、排名及 AI 引用需另行观测。",
             "先看「问题汇总」，再按规则编号核对「逐页证据」。待核验证据单列。对比复测时应保持版本、页型和网址一致。",
         ]
+        if rec.get("audit_report"):
+            notes.append(trace(rec))
         for i, note in enumerate(notes, 16):
-            overview.set_row(i, 30)
+            overview.set_row(i, 45 if i == 19 else 30)
             overview.merge_range(i, 0, i, 8, note, warning if i == 16 and counts["P0"] else muted)
 
         def grid(name, cols, records, freeze=2):
@@ -123,7 +127,9 @@ def workbook(path, rec, rows, issues):
                             val = val[:2980] + "…（原文见 sgeo.json）"
                         size = sum(2 if east_asian_width(ch) in ("W", "F") else 1 for ch in val)
                         lines = max(lines, ceil(size / (widths[j]-4)) + val.count("\n"))
-                    ws.write(idx, j, val, priorities.get(val, fmt(bg)))
+                        ws.write_string(idx, j, val, priorities.get(val, fmt(bg)))
+                    else:
+                        ws.write(idx, j, val, fmt(bg))
                 ws.set_row(idx, min(280, max(35, 17 * lines + 14)))
             if last == 1:
                 ws.write(2, 0, "无记录", muted)
@@ -152,7 +158,7 @@ def workbook(path, rec, rows, issues):
              fact(c), compact(c["evidence"])] for r in rows for p, c in r["observations"]))
         grid("规则清单", [("规则编号", 16), ("维度", 34), ("检查项", 55), ("满分", 10), ("通过", 12),
              ("部分通过", 14), ("未通过", 12), ("待核验", 12), ("不适用", 12)], (
-            [r["id"], r["name"], r["label"], int(r["points"]),
+            [r["id"], r["name"], r["label"], float(r["points"]),
              *(r["counts"][k] for k in ("pass", "partial", "fail", "unknown", "na"))] for r in rows))
         grid("辅助复核", [("不计分项目", 47), ("状态", 19), ("复核说明", 95)], (
             [a["title"], LABELS.get(a["status"], a["status"]), a["note"]] for a in s.get("advisories", [])), 1)

@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass, field
+from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urljoin
 
@@ -58,29 +58,20 @@ class FetchResult:
     response_time_ms: int
     redirect_chain: list[dict[str, Any]]
     truncated: bool
-    size_bytes: int = 0
-    request_headers: dict[str, str] = field(default_factory=dict)
 
 
 async def fetch_public(
     url: str,
     *,
     client: httpx.AsyncClient,
-    headers: dict[str, str] | None = None,
     validate_url: bool = True,
-    before_request: Callable[[str], Awaitable[None]] | None = None,
-    on_response: Callable[[httpx.Response], None] | None = None,
 ) -> FetchResult:
     current = await normalize_public_url(url) if validate_url else url
     requested = current
     redirects = []
     started = time.perf_counter()
     for _ in range(6):
-        if before_request:
-            await before_request(current)
-        async with client.stream("GET", current, headers=headers, follow_redirects=False) as response:
-            if on_response is not None:
-                on_response(response)
+        async with client.stream("GET", current, follow_redirects=False) as response:
             if response.status_code in REDIRECT_CODES and response.headers.get("location"):
                 target = await normalize_public_url(urljoin(current, response.headers["location"]))
                 redirects.append({"status_code": response.status_code, "from": current, "to": target})
@@ -111,7 +102,5 @@ async def fetch_public(
                 round((time.perf_counter() - started) * 1000),
                 redirects,
                 truncated,
-                len(body),
-                visible_request_headers(response.request.headers),
             )
     raise AppError(502, "Too many redirects while testing URL")

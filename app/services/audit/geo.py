@@ -146,6 +146,22 @@ CONCRETE_FACT_RE = re.compile(
 )
 
 
+def verified_render_html(result: dict, expected_url: str) -> str | None:
+    """Accept only a complete, same-page browser observation for every engine."""
+    request = result.get("request") or {}
+    snapshot = result.get("rendered_html") or {}
+    if (request.get("status_code") != 200 or request.get("network_idle_timed_out")
+            or not isinstance(snapshot, dict) or snapshot.get("truncated") or not snapshot.get("html")):
+        return None
+    final_url = request.get("final_url", expected_url)
+    try:
+        if final_url and normalize_url(final_url) == normalize_url(expected_url):
+            return snapshot["html"]
+    except ValueError:
+        pass
+    return None
+
+
 def main_document(html: str) -> tuple[BeautifulSoup, Any, str]:
     soup = BeautifulSoup(html or "", "lxml")
     for element in soup.select("script:not([type='application/ld+json']), style, template, [hidden], [aria-hidden='true']"):
@@ -448,6 +464,7 @@ class GeoAuditService:
         page_evidence=None,
         host_variants: dict[str, bool | None] | None = None,
         run_live_probes: bool | None = None,
+        skip_render_urls: set[str] | None = None,
         **_,
     ):
         started = time.perf_counter()
@@ -475,20 +492,29 @@ class GeoAuditService:
                 return
             async with semaphore:
                 try:
-                    result = await self.renderer.test(item.final_url, initial_html=item.html, crawl_allowed=True)
+                    if live_probes:
+                        result = await self.renderer.capture(
+                            item.final_url, initial_html=item.html, user_agent=GOOGLEBOT_SMARTPHONE_UA,
+                            mobile=True, measure_overlay=True,
+                        )
+                    else:
+                        # Existing callers can inject a renderer with a captured page.
+                        result = await self.renderer.test(item.final_url, initial_html=item.html, crawl_allowed=True)
                 except Exception as exc:
-                    item.render_note = f"Browser measurement failed: {exc}"
+                    item.render_note = "measurement_unavailable" if live_probes else f"Browser measurement failed: {exc}"
                     return
-            snapshot = result.get("rendered_html", {})
-            request = result.get("request", {})
-            valid = (request.get("status_code") or 0) in range(200, 300) and not request.get("network_idle_timed_out")
-            valid = valid and is_internal_url(resolved.scope_root_url or resolved.final_url, request.get("final_url") or item.final_url)
-            if valid and isinstance(snapshot, dict) and snapshot.get("html") and not snapshot.get("truncated"):
-                item.rendered_html = snapshot["html"]
+            rendered = verified_render_html(result, item.final_url)
+            if rendered:
+                item.rendered_html = rendered
+            elif live_probes:
+                item.render_note = result.get("code") or "rendered_target_unverified"
             else:
                 item.render_note = str(result.get("reason") or result.get("message") or result.get("status") or "Render comparison unavailable.")
 
-        probe_tasks = [render(item) for item in evidence]
+        probe_tasks = [
+            render(item) for item in evidence
+            if run_live_probes is not False and (not skip_render_urls or item.url not in skip_render_urls)
+        ]
         if live_probes:
             probe_tasks.append(self._probe_ai_crawlers(evidence, resolved))
         await asyncio.gather(*probe_tasks)

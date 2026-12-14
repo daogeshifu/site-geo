@@ -1,10 +1,14 @@
+from datetime import datetime, timezone
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi.testclient import TestClient
 
+from app.api.routes.tasks import task_service
 from app.core.config import settings
 from app.main import app
+from app.models.task import AuditTask
 from app.services.infra.demo_tokens import demo_token_store
 
 
@@ -131,10 +135,11 @@ def test_token_pause_and_usage_limit_are_enforced(token_admin_settings) -> None:
     assert client.post("/api/v1/demo/verify-token", headers=token_headers).status_code == 200
     after_verify = client.get("/api/v1/admin/tokens", headers=admin_headers).json()["data"][0]
     assert after_verify["used_calls"] == 0
-    assert client.get("/api/v1/tasks/missing-1", headers=token_headers).status_code == 404
-    assert client.get("/api/v1/tasks/missing-2", headers=token_headers).status_code == 404
+    # 进度查询免计次，报告导出仍受调用额度约束。
+    assert client.get("/api/v1/tasks/missing-1/report", headers=token_headers).status_code == 404
+    assert client.get("/api/v1/tasks/missing-2/report", headers=token_headers).status_code == 404
     exhausted = client.get(
-        "/api/v1/tasks/missing-3",
+        "/api/v1/tasks/missing-3/report",
         headers={**token_headers, "X-Request-ID": "quota-exhausted-request"},
     )
     assert exhausted.status_code == 429
@@ -165,6 +170,71 @@ def test_token_pause_and_usage_limit_are_enforced(token_admin_settings) -> None:
     assert unlimited.status_code == 200
     assert unlimited.json()["data"]["max_calls"] is None
     assert client.get("/api/v1/tasks/unlimited", headers=token_headers).status_code == 404
+
+
+def test_last_call_creates_task_and_polling_stays_authenticated_and_logged(
+    token_admin_settings, monkeypatch
+) -> None:
+    created = demo_token_store.create_token("Poller", max_calls=1)
+    headers = {"X-API-Token": created["token"]}
+    now = datetime.now(timezone.utc)
+    task = AuditTask(
+        task_id="task_123-456", url="https://example.com/", normalized_url="https://example.com/",
+        domain="example.com", cache_key="key", created_at=now, updated_at=now,
+    )
+    create_task = AsyncMock(return_value=task)
+    monkeypatch.setattr(task_service, "create_task", create_task)
+    monkeypatch.setattr(task_service, "get_task", AsyncMock(return_value=task))
+    url = f"/api/v1/tasks/{task.task_id}"
+    payload = {"url": task.url, "task_type": "site_seo_audit"}
+
+    assert client.get(url, headers=headers).status_code == 200
+    assert demo_token_store.list_tokens()[0]["used_calls"] == 0
+    assert client.post("/api/v1/tasks/audit", json=payload, headers=headers).status_code == 200
+    for status in ("running", "completed"):
+        task.status = status
+        response = client.get(url, headers=headers)
+        assert response.status_code == 200
+        assert response.json()["data"]["status"] == status
+    assert client.post("/api/v1/tasks/audit", json=payload, headers=headers).status_code == 429
+    create_task.assert_awaited_once()
+    assert demo_token_store.list_tokens()[0]["used_calls"] == 1
+    polls = [log for log in demo_token_store.list_usage_logs()["items"] if log["path"] == url]
+    assert len(polls) == 3
+    assert all(log["token_id"] == created["id"] and log["auth_outcome"] == "valid" for log in polls)
+    demo_token_store.set_enabled(created["id"], False)
+    assert client.get(url, headers=headers).status_code == 401
+
+
+@pytest.mark.parametrize("suffix", ["", "/seo", "/geo", "/sgeo"])
+def test_rule_reads_need_valid_credentials_but_no_call_credit(token_admin_settings, suffix) -> None:
+    created = demo_token_store.create_token("Rule reader", max_calls=1)
+    path = "/api/v1/rules" + suffix
+    headers = {"Authorization": "Bearer " + created["token"]}
+    assert client.get(path).status_code == 401
+    assert client.get(path, headers={"X-API-Token": "invalid"}).status_code == 401
+    assert client.get(path, headers=headers).status_code == 200
+    assert demo_token_store.list_tokens()[0]["used_calls"] == 0
+    demo_token_store.resolve_token(created["token"], consume=True)
+    assert client.get(path, headers=headers).status_code == 200
+    assert demo_token_store.list_tokens()[0]["used_calls"] == 1
+    demo_token_store.set_enabled(created["id"], False)
+    assert client.get(path, headers=headers).status_code == 401
+    logs = demo_token_store.list_usage_logs()["items"]
+    assert [log["auth_outcome"] for log in logs] == ["disabled", "valid", "valid", "invalid", "missing"]
+
+
+def test_quota_exemption_is_limited_to_exact_diagnostic_get_paths(token_admin_settings) -> None:
+    created = demo_token_store.create_token("Scoped quota", max_calls=1)
+    demo_token_store.resolve_token(created["token"], consume=True)
+    headers = {"X-Demo-Token": created["token"]}
+    for method, path in (
+        ("GET", "tasks/invalid.id"), ("GET", "tasks/" + "x" * 129),
+        ("GET", "tasks/task-123/report"), ("GET", "tasks/task-123/structure-graph"),
+        ("GET", "demo/tasks/task-123"), ("GET", "rules/unknown"), ("GET", "rules/seo/more"),
+        ("POST", "rules"), ("POST", "demo/verify-token"), ("HEAD", "tasks/task-123"),
+    ):
+        assert client.request(method, "/api/v1/" + path, headers=headers).status_code == 429
 
 
 def test_business_api_requires_token_and_records_complete_usage_logs(token_admin_settings) -> None:

@@ -66,7 +66,7 @@
   </div>
 </section>
 <section class="panel" id="report-dimensions">
-  <div class="section-head between"><h3>6 个汇总维度评估</h3><small>各维满分 100，按已测维度的权重折算综合贡献。</small></div>
+  <div class="section-head between"><h3>6 个汇总维度评估</h3><small>各维满分 100，权重和分数取自本次诊断结果。</small></div>
   <div class="cards">$dimensions</div>
 </section>
 <details open class="panel" id="report-coverage">
@@ -104,9 +104,9 @@
 </details>
 <footer class="panel" id="report-notes">
   <div class="section-head"><h3>说明与备注</h3></div>
-  <div class="notes">本报告采用 $version，共 $rule_count 项计分检查。各页型等权，同页型内各页等权，保留抓取失败的样本。<br>
-  维度分 = 已获积分 ÷ 已测适用积分 × 100。未测项目影响覆盖率和区间，不适用项排除。显示数值经四舍五入。<br>
-  结果仅反映本次样本站内就绪度，实际收录、排名与 AI 引用需独立观测。</div>
+  <div class="notes">本报告采用 $version，共 $rule_count 项计分检查。复测时请先核对规则版本、采样范围和检测条件。<br>
+  待核验项目与不适用项目单独标注。显示数值经四舍五入。<br>
+  结果仅反映本次样本站内就绪度，实际收录、排名与 AI 引用需独立观测。<small style="overflow-wrap:anywhere">$trace</small></div>
 </footer>
 </div>
 <section class="view" id="links" aria-labelledby="linksTab">

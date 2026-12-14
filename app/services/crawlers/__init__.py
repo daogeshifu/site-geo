@@ -1,1 +1,1 @@
-"""Platform profiles and single-page crawler simulations."""
+"""HTTP and user-agent helpers for site audits."""

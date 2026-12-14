@@ -1,0 +1,38 @@
+{
+  "name": "dtcpack-site-audit",
+  "version": "1.1.0",
+  "description": "Review DTCPack SEO, GEO and SGEO reports and export evidence-backed recommendations. A separate, configured DTCPack client is needed to request a live audit.",
+  "author": {"name": "DTCPack", "url": "https://www.idtcpack.com"},
+  "homepage": "https://www.idtcpack.com/geo/brand-site-grader",
+  "keywords": ["SEO", "GEO", "SGEO", "网站诊断", "technical SEO", "AI search", "site audit"],
+  "skills": "./skills/",
+  "requires_local_executor": true,
+  "interface": {
+    "displayName": "DTCPack 网站诊断",
+    "shortDescription": "解读 SEO、GEO、SGEO 评分与整改证据",
+    "longDescription": "面向网站运营、SEO 和开发团队。从 DTCPack 诊断 JSON 读取六维得分、证据覆盖率和问题优先级，核对复测前后的样本与规则版本，并导出 HTML、Excel 和雷达图。也可以用内置合成样例体验三种报告。\n\n在桌面本地运行，读取摘要需要 Python 3.10 或更高版本，文件导出另需 XlsxWriter。离线使用无需账号。新建在线诊断、续查和复测需另行安装并配置 DTCPack 诊断客户端。客户端将获授权的公开网址、采样选项或任务编号发送至已配置的诊断服务，创建任务会消耗额度。持有任务编号的人可能访问已完成的报告。站内检查无法证明实际排名、收录或 AI 引用率。",
+    "developerName": "DTCPack",
+    "category": "Data & Analytics",
+    "capabilities": ["SEO、GEO、SGEO 报告解读", "问题优先级与复测对比", "HTML、Excel 和雷达图导出"],
+    "websiteURL": "https://www.idtcpack.com/geo/brand-site-grader",
+    "supportURL": "https://www.idtcpack.com/contact",
+    "privacyPolicyURL": "https://www.idtcpack.com/privacy-policy",
+    "termsOfServiceURL": "https://www.idtcpack.com/terms-of-service",
+    "defaultPrompt": [
+      "用内置样例展示三种诊断结果，告诉我优先解决哪些问题。",
+      "分析我提供的站点诊断 JSON，导出六维雷达图、HTML 和 Excel 整改表。",
+      "比较这两次 SGEO 诊断，先核对版本和采样网址，再列出已经修复与新增的问题。"
+    ],
+    "brandColor": "#2159D6",
+    "brandColorDark": "#80B6FF",
+    "composerIcon": "./assets/radar.svg",
+    "logo": "./assets/radar.svg"
+  },
+  "extensions": {
+    "com.openai": {
+      "publication": {
+        "release_notes": "首次发布 Codex 桌面版。支持三类站点诊断报告、离线样例、证据核对、复测对比及本地导出。在线任务使用单独配置的 DTCPack 客户端。"
+      }
+    }
+  }
+}

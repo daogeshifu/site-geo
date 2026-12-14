@@ -81,7 +81,7 @@ def request_http_metadata(
     }
 
 
-def inspect_html(html: str, base_url: str, *, agent_token: str = "Googlebot") -> dict[str, Any]:
+def inspect_html(html: str, base_url: str) -> dict[str, Any]:
     soup = BeautifulSoup(html or "", "lxml")
     title = soup.title.get_text(" ", strip=True) if soup.title else ""
     h1_tags = soup.find_all("h1")
@@ -92,7 +92,7 @@ def inspect_html(html: str, base_url: str, *, agent_token: str = "Googlebot") ->
     directives: list[str] = []
     for meta in soup.find_all("meta"):
         name = (meta.get("name") or "").strip().lower()
-        if name in {"robots", agent_token.lower()}:
+        if name in {"robots", "googlebot"}:
             directives.extend(
                 item.strip().lower()
                 for item in (meta.get("content") or "").split(",")

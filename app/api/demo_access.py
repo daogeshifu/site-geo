@@ -42,7 +42,7 @@ def get_api_token(request: Request) -> tuple[str | None, str]:
 
 
 def authenticate_api_token(
-    token: str | None, transport: str = "unknown", *, consume: bool = True
+    token: str | None, transport: str = "unknown", *, consume: bool = True, quota_exempt: bool = False
 ) -> dict:
     protection_enabled = is_demo_token_enabled()
     if not protection_enabled:
@@ -80,14 +80,17 @@ def authenticate_api_token(
                 "token_hint": f"{provided[:6]}…{provided[-4:]}",
             }
 
-    resolved = demo_token_store.resolve_token(provided, consume=consume)
+    # Verification checks quota without spending it. Polling a previously paid task
+    # must also work after the last available call.
+    resolved = demo_token_store.resolve_token(provided, consume=consume and not quota_exempt)
     if resolved:
-        valid = resolved["enabled"] and not resolved["quota_exceeded"]
+        over_limit = resolved["quota_exceeded"] and not quota_exempt
+        valid = resolved["enabled"] and not over_limit
         outcome = (
             "disabled"
             if not resolved["enabled"]
             else "quota-exceeded"
-            if resolved["quota_exceeded"]
+            if over_limit
             else "valid"
         )
         return {

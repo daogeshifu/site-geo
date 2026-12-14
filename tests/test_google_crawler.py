@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -9,6 +10,7 @@ from app.api.routes import google_crawler as crawler_routes
 from app.core.config import settings
 from app.core.exceptions import AppError
 from app.main import app
+from app.services.crawlers.http import MAX_HTML_BYTES, fetch_public
 from app.services.google_crawler import browser_raw as browser_raw_module
 from app.services.google_crawler import googlebot as googlebot_module
 from app.services.google_crawler.browser_raw import (
@@ -34,16 +36,6 @@ from app.utils.public_url import normalize_public_url
 
 
 client = TestClient(app)
-
-
-def test_legacy_crawler_link_opens_platform_directory() -> None:
-    response = client.get("/google-crawler-test")
-    assert response.status_code == 200
-    assert response.text == client.get("/crawler-test").text
-    assert 'href="/crawler-test/google"' in response.text
-    assert 'id="crawler-form"' not in response.text
-    assert "页面 SEO 基础问题清单" not in response.text
-    assert "一键导出 Excel" not in response.text
 
 
 def test_rendered_html_snapshot_is_utf8_safe_and_size_limited() -> None:
@@ -97,7 +89,26 @@ async def test_public_url_guard_rejects_localhost() -> None:
         await normalize_public_url("http://localhost:8023/private")
 
 
-def test_combined_demo_endpoint_returns_two_tabs(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.asyncio
+@pytest.mark.parametrize("url", ["ftp://example.com/page", "https://example.com:invalid/"])
+async def test_invalid_fetch_address_gets_client_error(url):
+    with pytest.raises(AppError) as error:
+        await normalize_public_url(url)
+    assert error.value.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_response_capture_caps_decompressed_bytes():
+    def respond(request):
+        return httpx.Response(200, content=b"x" * (MAX_HTML_BYTES + 5))
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http:
+        response = await fetch_public("https://example.com/", client=http, validate_url=False)
+    assert response.truncated
+    assert len(response.text) == MAX_HTML_BYTES
+
+
+def test_idtcpack_google_check_still_requires_token_and_returns_both_results(monkeypatch: pytest.MonkeyPatch) -> None:
     googlebot_result = {
         "status": "passed",
         "score": 92,
@@ -123,9 +134,10 @@ def test_combined_demo_endpoint_returns_two_tabs(monkeypatch: pytest.MonkeyPatch
     original_token = settings.demo_access_token
     object.__setattr__(settings, "demo_access_token", "crawler-test-token")
     try:
+        assert client.post("/api/v1/google-crawler/test", json={"url": "https://example.com/"}).status_code == 401
         response = client.post(
-            "/api/v1/demo/google-crawler/test",
-            headers={"X-API-Token": "crawler-test-token"},
+            "/api/v1/google-crawler/test",
+            headers={"X-Demo-Token": "crawler-test-token"},
             json={"url": "https://example.com/"},
         )
     finally:

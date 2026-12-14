@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="GEO Audit API 接入文档，包含异步网站审计、任务查询、页面证据、多平台爬虫测试与评分规则。" />
+  <meta name="description" content="GEO Audit API 接入文档，包含异步网站审计、任务查询、页面证据与评分规则。" />
   <title>API 文档 · GEO Audit</title>
-  <link rel="stylesheet" href="/static/css/api-doc.css?v=20261209-crawler-platforms" />
-  <script src="/static/js/api-doc.js?v=20261209-crawler-platforms" defer></script>
+  <link rel="stylesheet" href="/static/css/api-doc.css?v=20261213-site-audit" />
+  <script src="/static/js/api-doc.js?v=20261213-site-audit" defer></script>
 </head>
 <body>
   <svg class="icon-definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -24,7 +24,7 @@
     <a class="header-title" href="/api-doc" aria-current="page">开发文档</a>
     <nav class="header-links" aria-label="主导航">
       <a class="product-link" href="/">网站诊断</a>
-      <a class="product-link" href="/crawler-test">爬虫测试</a>
+      <a class="product-link" href="{{ crawler_test_url }}" rel="noreferrer">爬虫模拟</a>
       <a class="button button-primary button-small" href="/docs" target="_blank" rel="noreferrer">API 调试<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
     </nav>
   </header>
@@ -40,13 +40,13 @@
         <div class="nav-group"><p class="nav-group-title">开始接入</p><a href="#quickstart" aria-current="location">快速开始</a><a href="#authentication">访问认证</a></div>
         <div class="nav-group">
           <p class="nav-group-title">接口参考</p>
+          <a href="#rule-catalog"><span class="nav-method method-get">GET</span>查询评分规则</a>
           <a href="#create-task"><span class="nav-method method-post">POST</span>创建审计任务</a>
           <a href="#task-status"><span class="nav-method method-get">GET</span>查询任务状态</a>
           <a href="#task-graphs"><span class="nav-method method-get">GET</span>获取任务图谱</a>
           <a href="#task-report"><span class="nav-method method-get">GET</span>导出审计报告</a>
           <a href="#page-evidence"><span class="nav-method method-get">GET</span>页面证据与导出</a>
           <a href="#audit-modules"><span class="nav-method method-post">POST</span>单模块调用</a>
-          <a href="#google-crawler"><span class="nav-method method-post">POST</span>爬虫测试<span class="nav-count">{{ crawler_platforms|length }}</span></a>
         </div>
         <div class="nav-group"><p class="nav-group-title">诊断说明</p><a href="#seo-checklist">检测清单说明<span class="nav-count">26</span></a><a href="#seo-scoring">SEO 评分规则</a><a href="#geo-scoring">GEO 评分规则</a><a href="#sgeo-scoring">SGEO 评分规则</a><a href="#data-sources">数据来源与运行机制</a></div>
       </nav>
@@ -57,7 +57,7 @@
       <div class="doc-intro">
         <div class="breadcrumbs"><span>开发文档</span><span aria-hidden="true">/</span><span>接入指南</span></div>
         <div class="doc-title"><h1>GEO Audit API</h1><span class="version">v1</span></div>
-        <p class="doc-lead">将网站审计、页面证据与多平台爬虫测试接入你的应用。</p>
+        <p class="doc-lead">将网站诊断、页面证据与报告导出接入你的应用。</p>
         <dl class="api-facts"><div><dt>基础路径</dt><dd><code>/api/v1</code></dd></div><div><dt>数据格式</dt><dd>JSON</dd></div><div><dt>访问认证</dt><dd><a href="#authentication">API Token</a></dd></div></dl>
       </div>
 
@@ -65,7 +65,7 @@
         <div class="section-heading"><h2 id="quickstart-title">快速开始</h2><span class="section-note">异步任务模式</span></div>
         <p class="section-description">提交一个 URL，从创建任务开始。结果通过任务 ID 查询。</p>
         <div class="quickstart-layout">
-          <ol class="request-flow"><li><a href="#create-task">创建审计任务</a><p>提交目标 URL，获取 <code>task_id</code>。</p></li><li><a href="#task-status">查询任务状态</a><p>每隔 1–2 秒轮询，直到任务完成或失败。</p></li><li><a href="#task-report">读取与导出结果</a><p>从 <code>result</code> 读取诊断，按需获取报告和图谱。</p></li></ol>
+          <ol class="request-flow"><li><a href="#create-task">创建审计任务</a><p>提交目标 URL 和诊断类型，保存 <code>data.task_id</code>。</p></li><li><a href="#task-status">查询任务状态</a><p>每隔 1–2 秒轮询，直到任务完成或失败。</p></li><li><a href="#task-report">读取与导出结果</a><p>读取 <code>data.result.audit_report</code>，按需导出报告。</p></li></ol>
           <div class="code-block quickstart-code"><div class="code-toolbar"><span>cURL</span><span class="code-caption">创建网站 GEO 审计</span></div><pre><code>curl -X POST \
   "<span data-api-origin>http://localhost:8023</span>/api/v1/tasks/audit" \
   -H "Content-Type: application/json" \
@@ -81,22 +81,39 @@
 
       <section class="doc-section" id="authentication" data-doc-section aria-labelledby="authentication-title">
         <h2 id="authentication-title">访问认证</h2>
-        <p>启用访问保护时，请在所有 <code>/api/v1/</code> 业务请求中携带有效 Token。推荐使用 <code>X-API-Token</code> 请求头。</p>
+        <p>启用访问保护时，请在业务请求中携带有效 Token。推荐使用 <code>X-API-Token</code> 请求头。官网和 WorkBuddy 可分别配置各自的 Token，避免在网页脚本、安装包或报告中写入密钥。</p>
         <div class="code-block code-block-light"><div class="code-toolbar"><span>请求头</span></div><pre><code>X-API-Token: YOUR_API_TOKEN</code></pre></div>
         <p class="muted-text">兼容 <code>X-Demo-Token</code> 与 <code>Authorization: Bearer &lt;token&gt;</code>。在 <a href="/docs" target="_blank" rel="noreferrer">API 调试页面</a>点击 Authorize 填入 Token 即可。</p>
+        <p class="doc-note">创建任务按调用计次。查询任务状态与读取规则目录的三个 GET 接口仍需认证，均不消耗调用额度。此豁免不包含导出报告、图谱等子路径。</p>
         <dl class="response-notes"><div><dt><code>401</code></dt><dd>Token 缺失或无效，请检查请求头。</dd></div><div><dt><code>429</code></dt><dd>Token 调用额度已用尽，请检查可用额度。</dd></div></dl>
       </section>
 
-      <div class="chapter-heading"><h2>API 调用步骤</h2><p>优先使用异步任务；需要独立诊断时，可直接调用单个模块。</p></div>
+      <div class="chapter-heading"><h2>API 调用步骤</h2><p>官网和 WorkBuddy 使用同一套站点诊断接口。已有任务 ID 时可直接查询。</p></div>
+
+      <section class="doc-section endpoint-section" id="rule-catalog" data-doc-section aria-labelledby="rule-catalog-title">
+        <h3 class="endpoint-title" id="rule-catalog-title">查询评分规则</h3>
+        <div class="endpoint"><span class="method method-get">GET</span><code>/api/v1/rules</code></div>
+        <p>返回三份当前计分目录，分别位于 <code>data.seo</code>、<code>data.geo</code>、<code>data.sgeo</code>。</p>
+        <div class="endpoint"><span class="method method-get">GET</span><code>/api/v1/rules/{kind}</code></div>
+        <p>将 <code>{kind}</code> 替换为 <code>seo</code>、<code>geo</code> 或 <code>sgeo</code>。单份目录直接位于 <code>data</code>，例如请求 <code>/api/v1/rules/sgeo</code> 后读取 <code>data.rules</code>。</p>
+        <div class="table-wrap"><table><thead><tr><th>目录字段</th><th>用法</th></tr></thead><tbody>
+          <tr><td><code>kind</code>、<code>task_type</code></td><td>诊断类型及创建任务时应提交的标识。</td></tr>
+          <tr><td><code>scoring_version</code>、<code>rules_hash</code></td><td>评分版本和目录的 SHA-256 指纹。复测时同时核对版本、指纹、目标范围和采样条件。</td></tr>
+          <tr><td><code>dimensions</code></td><td>依次列出维度的 <code>key</code>、<code>label</code> 与 <code>weight</code>。权重范围是 0–1，例如 0.2 表示 20%。</td></tr>
+          <tr><td><code>rule_count</code>、<code>rules</code></td><td>只统计计分项。每项包含 <code>id</code>、所属维度 <code>dimension</code>、<code>label</code>、<code>label_en</code> 及基础满分 <code>max_points</code>。</td></tr>
+        </tbody></table></div>
+        <p class="doc-note">目录反映服务端当前规则。历史报告按原任务保存的版本、分数和证据展示，不能用新目录重新推算旧分数。</p>
+      </section>
 
       <section class="doc-section endpoint-section" id="create-task" data-doc-section aria-labelledby="create-task-title">
         <h3 class="endpoint-title" id="create-task-title">创建审计任务</h3>
         <div class="endpoint"><span class="method method-post">POST</span><code>/api/v1/tasks/audit</code></div>
-        <p>新增 <code>site_geo_only_audit</code>：网站 GEO 审计，执行 discovery → geo → observation → summary。保留 <code>site_geo_audit</code> 标识，升级为网站 SGEO 诊断，执行 discovery → sgeo → observation → summary，以一套六维规则计算统一分数。</p>
-        <div class="table-wrap"><table><thead><tr><th>任务类型</th><th>评分口径</th><th>结果位置</th></tr></thead><tbody>
-<tr><td><code>site_geo_only_audit</code> 网站 GEO 审计</td><td>站内六维就绪度，onsite-geo-v3（27项检查）；不含外链、OG/Twitter卡片、一般安全响应头或平台推测分</td><td><code>result.geo.score</code> / <code>summary.geo_score</code></td></tr>
-<tr><td><code>site_seo_audit</code> 网站 SEO 审计</td><td>六大维度、{{ seo_rule_count }} 项计分检查，{{ seo_version }}（合计 100 分）；另含 {{ seo_advisories|length }} 项不计分辅助复核</td><td><code>result.seo.overall_score</code> / <code>summary.overall_score</code></td></tr>
-<tr><td><code>site_geo_audit</code> 网站 SGEO 诊断</td><td>六维、29项唯一检查，onsite-sgeo-v2；融合搜索与生成式检索的共用能力</td><td><code>result.sgeo.score</code> / <code>summary.sgeo_score</code></td></tr>
+        <p>明确指定 <code>task_type</code>。新建的三类站点任务统一从 <code>result.audit_report.score</code> 读取主分数，原结果字段继续保留。</p>
+        <p class="doc-note"><a href="https://www.idtcpack.com/api-docs#v2-8-GETapi-v2-projects--project_id--site-diagnosis" rel="noreferrer">IDTCPack 项目诊断</a>按项目保存的 URL 提交 SGEO 任务，GET 读取该项目最新保存的结果。直接调用本服务复测时，请指定 <code>task_type=site_geo_audit</code>，并保持 URL、采样范围与评分版本一致。查询本服务需用创建时返回的 <code>data.task_id</code>，项目接口的 <code>diagnosis_task_id</code> 仅在 IDTCPack 内使用。</p>
+        <div class="table-wrap"><table><thead><tr><th>任务类型</th><th>评分口径</th><th>原结果字段</th></tr></thead><tbody>
+{% for kind, catalog in catalogs.items() %}
+<tr data-audit-kind="{{ kind }}"><td><code>{{ catalog.task_type }}</code> 网站 {{ kind|upper }} 诊断</td><td><a href="#{{ kind }}-scoring">{{ catalog.scoring_version }}</a>，{{ catalog.dimensions|length }} 个维度、{{ catalog.rule_count }} 项计分检查{% if kind == "seo" %}，另有 {{ seo_advisories|length }} 项辅助复核{% elif kind == "sgeo" %}，按页面证据统一计分{% endif %}</td><td><code>result.{{ kind }}.{{ 'overall_score' if kind == 'seo' else 'score' }}</code></td></tr>
+{% endfor %}
 <tr><td><code>site_content_audit</code> 网站内容审计</td><td>单篇内容评分，独立于上述站点评分</td><td><code>result.content</code> / <code>result.summary</code></td></tr>
 </tbody></table></div>
         <p class="doc-note">页面默认首选网站 GEO 审计。为兼容已有调用，API省略 task_type 时仍默认 site_seo_audit；请显式传入所需类型。三种站点任务均按精确 host 与语言路径限制抓取；图谱可选、独立构建。</p>
@@ -104,7 +121,11 @@
         <div class="table-wrap" role="region" aria-label="创建审计任务的请求参数" tabindex="0"><table class="parameter-table"><thead><tr><th scope="col">参数</th><th scope="col">类型</th><th scope="col">说明</th></tr></thead><tbody>
 <tr><th scope="row"><code>url</code><span class="param-required">必填</span></th><td><span class="param-type">string</span></td><td>目标网站 URL（自动规范化）</td></tr>
 <tr><th scope="row"><code>task_type</code></th><td><span class="param-type">string</span></td><td><code>"site_geo_only_audit"</code>（网站 GEO 审计）、<code>"site_seo_audit"</code>（API默认）、<code>"site_geo_audit"</code>（网站 SGEO 诊断）、<code>"site_content_audit"</code></td></tr>
-<tr><th scope="row"><code>mode</code></th><td><span class="param-type">string</span></td><td><code>"standard"</code>（默认）或 <code>"premium"</code>（SEO/内容可启用 LLM 增强；GEO与SGEO始终规则计分）</td></tr>
+<tr><th scope="row"><code>mode</code></th><td><span class="param-type">string</span></td><td><code>"standard"</code>（默认）或 <code>"premium"</code>（站点 SEO 仅在计分后追加 AI 解读，GEO 与 SGEO 由规则计分，内容审计可启用 AI 增强）</td></tr>
+<tr><th scope="row"><code>audit_scope</code></th><td><span class="param-type">string</span></td><td>默认为 <code>"site"</code>。<code>"page"</code> 仅支持 standard，返回独立单页检查。</td></tr>
+<tr><th scope="row"><code>include_all</code></th><td><span class="param-type">boolean</span></td><td>默认 <code>false</code>。设为 <code>true</code> 时须指定 <code>site_geo_audit</code>、<code>site</code> 和 <code>standard</code>。同一批页面样本分别生成 SGEO、SEO、GEO 报告。</td></tr>
+<tr><th scope="row"><code>country</code></th><td><span class="param-type">string</span></td><td>两字母市场代码，例如 DE。该字段不指定采集服务器的网络位置。</td></tr>
+<tr><th scope="row"><code>target_keywords</code></th><td><span class="param-type">object</span></td><td>按目标 URL 或路径提供关键词列表，用于 SEO 和 SGEO 辅助复核。</td></tr>
 <tr><th scope="row"><code>force_refresh</code></th><td><span class="param-type">boolean</span></td><td>true 则跳过 7 天缓存强制重新审计</td></tr>
 <tr><th scope="row"><code>target_locale</code></th><td><span class="param-type">string</span></td><td>可选；用于指定目标站点语言版本，如 <code>"nl"</code>、<code>"de"</code>、<code>"fr"</code>。输入根域名时，系统会尝试把任务解析到对应语言 scope</td></tr>
 <tr><th scope="row"><code>feedback_lang</code></th><td><span class="param-type">string</span></td><td><code>"en"</code>（默认）或 <code>"zh"</code>；仅控制报告返回语言，不控制目标站点语言版本</td></tr>
@@ -113,19 +134,21 @@
 <tr><th scope="row"><code>build_knowledge_graph</code></th><td><span class="param-type">boolean</span></td><td>是否在 discovery 后基于 MySQL 页面快照构建站点知识图谱；默认 <code>false</code>，开启后即使构建失败也不会中断审计</td></tr>
 <tr><th scope="row"><code>observation</code></th><td><span class="param-type">object</span></td><td>可选观测层输入，支持 GA4 / 来源拆分 / 人工引用观测；仅展示，不计分</td></tr>
 <tr><th scope="row"><code>llm.provider</code></th><td><span class="param-type">string</span></td><td>premium 模式下固定 <code>"openrouter"</code></td></tr>
-<tr><th scope="row"><code>llm.model</code></th><td><span class="param-type">string</span></td><td>当前固定使用 <code>"openai/gpt-5.6-sol"</code></td></tr>
+<tr><th scope="row"><code>llm.model</code></th><td><span class="param-type">string</span></td><td>可选。未指定时使用服务端配置的默认模型</td></tr>
 </tbody></table></div>
-        <details class="reference-details example-details"><summary>完整请求示例<svg class="icon" aria-hidden="true"><use href="#icon-chevron" /></svg></summary><div class="code-block"><div class="code-toolbar"><span>JSON</span></div><pre><code>{
-  "url": "https://example.com",
-  "task_type": "site_geo_only_audit",
-  "mode": "premium",
-  "target_locale": "nl",
+        <details class="reference-details example-details"><summary>同一批样本生成三种报告的请求示例<svg class="icon" aria-hidden="true"><use href="#icon-chevron" /></svg></summary><div class="code-block"><div class="code-toolbar"><span>JSON</span></div><pre><code>{
+  "url": "https://example.com/de/",
+  "task_type": "{{ catalogs.sgeo.task_type }}",
+  "audit_scope": "site",
+  "mode": "standard",
+  "include_all": true,
+  "country": "DE",
+  "target_locale": "de",
   "feedback_lang": "zh",
   "full_audit": true,
   "max_pages": 12,
   "build_knowledge_graph": false,
-  "force_refresh": false,
-  "llm": { "provider": "openrouter", "model": "openai/gpt-5.6-sol" }
+  "force_refresh": false
 }</code></pre></div></details>
         <p class="doc-note">抓取范围限定为当前 host 与语言路径。例如 <code>www.ecoflow.com/de/</code> 只抓取 <code>/de/</code>，<code>de.ecoflow.com</code> 会作为独立站点处理。</p>
       </section>
@@ -142,32 +165,47 @@
 <tr><th scope="row"><code>llm_model_used</code></th><td><span class="param-type">boolean</span></td><td>只有真正拿到并使用了 llm.model 的增强结果时才为 true；失败降级时为 false</td></tr>
 <tr><th scope="row"><code>result</code></th><td><span class="param-type">object</span></td><td>completed 后按任务类型返回 sgeo、geo 或 seo，以及 discovery、summary；GEO与SGEO还返回 observation 和 page_diagnostics，并在 <code>discovery.scope_root_url</code>、<code>requested_target_locale</code>、<code>resolved_target_locale</code> 中标明语言作用域</td></tr>
 </tbody></table></div>
-        <details class="reference-details example-details"><summary>响应结构示意<svg class="icon" aria-hidden="true"><use href="#icon-chevron" /></svg></summary><div class="code-block"><div class="code-toolbar"><span>响应结构示意</span></div><pre><code>// 响应结构示意
-{
+        <p class="doc-note">WorkBuddy 创建和查询站点任务时可携带请求头 <code>X-Audit-View: skill-v1</code>，减少步骤数据传输。此视图保留统一报告，SGEO 还附带逐页明细和链接信息。需要完整原始结果或旧版字段时，请省略此请求头。</p>
+        <h4 class="subheading">统一站点报告 <code>result.audit_report</code></h4>
+        <p>新建的站点 SEO、GEO、SGEO 任务完成后，读取 <code>data.result.audit_report</code>。下表中的字段相对于该对象。历史任务若无此对象，请保留原始结果字段及评分版本。</p>
+        <div class="table-wrap"><table><thead><tr><th>报告字段</th><th>说明</th></tr></thead><tbody>
+          <tr><td><code>schema_version</code>、<code>kind</code></td><td>报告结构版本为 <code>{{ report_schema_version }}</code>。诊断类型为 <code>seo</code>、<code>geo</code> 或 <code>sgeo</code>。</td></tr>
+          <tr><td><code>scoring_version</code>、<code>rules_hash</code>、<code>snapshot_id</code></td><td>分别标识本次评分版本、规则目录指纹和采样批次。报告结构版本与评分版本独立。</td></tr>
+          <tr><td><code>score</code>、<code>status</code>、<code>provisional</code></td><td>总分、诊断状态及是否暂定。分数为 <code>null</code> 时显示待核验，保留阻断状态。诊断状态与任务执行状态分开读取。</td></tr>
+          <tr><td><code>score_range</code>、<code>evidence_coverage</code></td><td>分数区间统一为 <code>[下界, 上界]</code>。证据覆盖率为 0–1，独立于页面数量。</td></tr>
+          <tr><td><code>dimensions</code>、<code>checks</code></td><td>维度数组及计分规则明细。按返回顺序、权重和分数展示，避免用已舍入的维度分重新计算总分。</td></tr>
+          <tr><td><code>issues</code>、<code>advisories</code></td><td>按服务端顺序展示整改问题、优先级、证据、关联 URL 和建议。辅助复核单列，不计分。</td></tr>
+          <tr><td><code>sampled_pages</code>、<code>pages</code></td><td>实际样本数和页面摘要。页面缺失的分数或抓取时间保留为空。</td></tr>
+        </tbody></table></div>
+        <p class="doc-note">使用 <code>include_all=true</code> 时，主报告仍是 SGEO。<code>result.companion_reports.seo</code> 和 <code>result.companion_reports.geo</code> 各自使用相同的报告结构。三份报告共享 <code>snapshot_id</code>，各自按对应规则计分。</p>
+        <details class="reference-details example-details"><summary>SGEO 响应节选（省略明细数组）<svg class="icon" aria-hidden="true"><use href="#icon-chevron" /></svg></summary><div class="code-block"><div class="code-toolbar"><span>JSON</span></div><pre><code>{
   "success": true,
   "data": {
-    "task_id": "abc123",
-    "status": "completed",          // queued | running | completed | failed
+    "task_id": "example-task-id",
+    "status": "completed",
     "progress_percent": 100,
     "cached": false,
-    "llm_model_used": true,
-    "steps": { "discovery": { "status": "completed", "data": {...} }, ... },
+    "llm_model_used": false,
     "result": {
-      "sgeo": {
-        "scoring_version": "onsite-sgeo-v2",
+      "audit_report": {
+        "schema_version": "{{ report_schema_version }}",
+        "kind": "sgeo",
+        "scoring_version": "{{ catalogs.sgeo.scoring_version }}",
+        "rules_hash": "{{ catalogs.sgeo.rules_hash }}",
+        "snapshot_id": "example-snapshot-id",
         "score": 72.5,
         "status": "provisional",
-        "readiness_status": "unverified",
         "provisional": true,
-        "score_range": [65.2, 75.8],
-        "coverage": { "evidence_coverage": 0.894, "sampled_pages": 8, ... },
-        "dimensions": { "access": {...}, "discovery": {...}, "extraction": {...}, "semantics": {...}, "answers": {...}, "trust": {...} },
-        "pages": [...], "blockers": [...], "auxiliary": { "scored": false, ... }
+        "score_range": [65.25, 75.25],
+        "evidence_coverage": 0.9,
+        "sampled_pages": 8
       },
-      "discovery": { "scope_root_url": "https://example.com/", ... },
-      "observation": { "provided": false, "scored": false },
+      "sgeo": {
+        "scoring_version": "{{ catalogs.sgeo.scoring_version }}",
+        "score": 72.5
+      },
       "summary": {
-        "scoring_version": "onsite-sgeo-v2",
+        "scoring_version": "{{ catalogs.sgeo.scoring_version }}",
         "sgeo_score": 72.5,
         "overall_score": 72.5,
         "combined_score": 72.5
@@ -175,7 +213,7 @@
     }
   }
 }</code></pre></div></details>
-        <p class="doc-note">上述为 SGEO 响应结构示意，数值仅作字段示例。新 SGEO 任务返回统一的 <code>sgeo</code>，不返回两套SEO/GEO总分；纯GEO与纯SEO继续使用原结果字段。新版不输出推算的引用概率或AI认知百分比。</p>
+        <p class="doc-note">示例分数仅用于说明字段。SGEO 从同一批页面证据直接计算统一分数。<code>result.summary.overall_score</code> 和 <code>result.summary.combined_score</code> 是该分数的兼容别名。</p>
       </section>
 
       <section class="doc-section endpoint-section" id="task-graphs" data-doc-section aria-labelledby="task-graphs-title">
@@ -221,254 +259,11 @@
   "llm": { "provider": "openrouter", "model": "openai/gpt-5.6-sol" } }</code></pre></div></details>
       </section>
 
-      <section class="doc-section endpoint-section" id="google-crawler" data-doc-section aria-labelledby="google-crawler-title">
-        <div class="section-heading">
-          <h3 class="endpoint-title" id="google-crawler-title">爬虫测试 API</h3>
-          <span class="section-note">{{ crawler_platforms|length }} 个平台 · 核对 {{ crawler_reviewed_on }}</span>
-        </div>
-        <p>与 <a href="/crawler-test">在线爬虫测试</a> 使用同一套多平台爬虫目录与模拟抓取服务，覆盖 {{ crawler_groups|join('、') }} {{ crawler_groups|length }} 大分组、共 {{ crawler_platforms|length }} 个平台与 {{ crawler_agent_count }} 个抓取标识；其中 {% for item in crawler_render_platforms %}{{ item.name }}（<code>{{ item.id }}</code>）{% if not loop.last %}、{% endif %}{% endfor %}支持原始 HTTP 抓取与 Playwright Chromium JavaScript 渲染对照。</p>
-
-        <div class="endpoint"><span class="method method-get">GET</span><code>/api/v1/crawler/platforms</code></div>
-        <p class="endpoint-description">动态返回全部支持平台的目录定义，包含平台 <code>id</code>、<code>name</code>、<code>group</code>、<code>identity</code>、<code>description</code>、可选爬虫标识（<code>agents</code>）、渲染配置（<code>render</code>）、官方资料来源（<code>sources</code>）及资料核对日期（<code>reviewed_on</code>）。</p>
-        <details class="reference-details example-details">
-          <summary>平台目录响应结构示意<svg class="icon" aria-hidden="true"><use href="#icon-chevron" /></svg></summary>
-          <div class="code-block"><div class="code-toolbar"><span>JSON</span><span class="code-caption">GET /api/v1/crawler/platforms</span></div><pre><code>{
-  "success": true,
-  "message": "ok",
-  "data": {
-    "reviewed_on": "{{ crawler_reviewed_on }}",
-    "platforms": [
-      {
-        "id": "openai",
-        "name": "OpenAI",
-        "group": "AI 引擎 · 国外",
-        "identity": "公开标识",
-        "description": "可分别模拟 ChatGPT 搜索、用户发起的网页读取和 GPTBot 训练抓取。",
-        "agents": [
-          {
-            "token": "OAI-SearchBot",
-            "purpose": "ChatGPT 搜索",
-            "user_agent": "Mozilla/5.0 ... OAI-SearchBot/1.4; +https://openai.com/searchbot",
-            "robots_user_agent": "Mozilla/5.0 ... OAI-SearchBot/1.4; robots.txt; +https://openai.com/searchbot",
-            "page_headers": [],
-            "usage_token": "",
-            "mobile": false
-          }
-        ],
-        "render": null,
-        "sources": [["OpenAI 爬虫说明", "https://developers.openai.com/api/docs/bots"]]
-      }
-    ]
-  }
-}</code></pre></div>
-        </details>
-
-        <div class="endpoint"><span class="method method-post">POST</span><code>/api/v1/crawler/test</code></div>
-        <p class="endpoint-description">以所选平台与爬虫标识模拟一次公开网页抓取。抓取前先按目标路径校验 <code>robots.txt</code>（重定向时逐跳核验），返回原始响应 <code>spider</code>；支持渲染的平台在取得 HTTP 200 HTML 且渲染标识获 <code>robots.txt</code> 放行后，另返回 Chromium 渲染结果 <code>render</code>。</p>
-
-        <h4 class="subheading">请求参数</h4>
-        <div class="table-wrap" role="region" aria-label="多平台爬虫测试请求参数" tabindex="0">
-          <table class="parameter-table">
-            <thead><tr><th scope="col">参数</th><th scope="col">类型</th><th scope="col">说明</th></tr></thead>
-            <tbody>
-              <tr><th scope="row"><code>url</code><span class="param-required">必填</span></th><td><span class="param-type">string</span></td><td>待检测的公开网页地址（长度 3–2048，仅支持 <code>http://</code> / <code>https://</code>，自动规范化并拦截本地及内网地址）</td></tr>
-              <tr><th scope="row"><code>platform</code><span class="param-required">必填</span></th><td><span class="param-type">string</span></td><td>平台 ID（长度 1–40），取自下方清单或 <code>GET /api/v1/crawler/platforms</code> 的 <code>id</code>，如 <code>"google"</code>、<code>"baidu"</code>、<code>"kimi"</code>、<code>"openai"</code>、<code>"facebook"</code></td></tr>
-              <tr><th scope="row"><code>agent</code></th><td><span class="param-type">string</span></td><td>可选（长度 1–80）；该平台下支持的爬虫标识 <code>token</code>。省略时默认使用该平台 <code>agents</code> 列表第一项；多用途平台（{% for item in crawler_platforms if item.agents|length > 1 %}<code>{{ item.id }}</code>{% if not loop.last %} / {% endif %}{% endfor %}）可按用途切换</td></tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div class="code-block"><div class="code-toolbar"><span>JSON</span><span class="code-caption">多平台抓取请求</span></div><pre><code>{
-  "url": "https://example.com/",
-  "platform": "openai",
-  "agent": "OAI-SearchBot"
-}</code></pre></div>
-        <details class="reference-details example-details">
-          <summary>更多平台调用示例（搜索引擎渲染 / 国内 AI / 社媒预览）<svg class="icon" aria-hidden="true"><use href="#icon-chevron" /></svg></summary>
-          <div class="code-block"><div class="code-toolbar"><span>JSON</span><span class="code-caption">按平台与用途调用</span></div><pre><code>// 1. 百度（Baiduspider 原始抓取 + Baiduspider-render 桌面 Chromium 渲染）
-{ "url": "https://example.com/", "platform": "baidu" }
-
-// 2. Kimi（支持切换 Kimi-SearchBot / Kimi-User / KimiBot）
-{ "url": "https://example.com/", "platform": "kimi", "agent": "Kimi-User" }
-
-// 3. Gemini（默认 Googlebot 抓取并单列 Google-Extended 内容使用规则，或切换 Google-GeminiNotebook）
-{ "url": "https://example.com/", "platform": "gemini", "agent": "Googlebot" }
-
-// 4. Facebook（附带 Range: bytes=0-524288 分段预览请求）
-{ "url": "https://example.com/", "platform": "facebook" }</code></pre></div>
-        </details>
-
-        <h4 class="subheading">支持平台与爬虫标识</h4>
-        <p class="doc-note">以下平台列表与 <a href="/crawler-test">爬虫测试页</a> 共享后端目录（资料核对日期 <time>{{ crawler_reviewed_on }}</time>）。点击平台名称可直接打开对应的在线模拟测试页。</p>
-        <div class="checklist-controls crawler-controls" hidden>
-          <label class="checklist-search"><span class="sr-only">搜索爬虫平台或标识</span><input type="search" id="crawler-platform-search" placeholder="搜索平台、platform ID 或 agent 标识" /></label>
-          <label><span class="sr-only">按平台分组筛选</span><select id="crawler-platform-group"><option value="">全部分组</option>{% for group in crawler_groups %}<option value="{{ group }}">{{ group }}</option>{% endfor %}</select></label>
-          <span class="checklist-count" id="crawler-platform-count" role="status" aria-live="polite">{{ crawler_platforms|length }} 个平台</span>
-        </div>
-        <div class="table-wrap" role="region" aria-label="支持模拟检测的爬虫平台与标识清单" tabindex="0">
-          <table class="crawler-platform-table" id="crawler-platform-table">
-            <thead>
-              <tr>
-                <th scope="col">平台 / <code>platform</code></th>
-                <th scope="col">分组</th>
-                <th scope="col">可选 <code>agent</code>（首项默认）</th>
-                <th scope="col">身份与渲染能力</th>
-                <th scope="col">模拟说明与资料来源</th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for item in crawler_platforms %}
-              <tr data-crawler-platform="{{ item.id }}" data-crawler-group="{{ item.group }}" data-crawler-render="{{ 'true' if item.render else 'false' }}">
-                <td>
-                  <div class="crawler-platform-cell">
-                    <a class="crawler-platform-name" href="/crawler-test/{{ item.id }}">{{ item.name }}</a>
-                    <code class="crawler-platform-id">{{ item.id }}</code>
-                  </div>
-                </td>
-                <td><span class="crawler-group-label">{{ item.group }}</span></td>
-                <td>
-                  <ul class="crawler-agent-list">
-                    {% for agent in item.agents %}
-                    <li data-crawler-agent="{{ agent.token }}">
-                      <code>{{ agent.token }}</code>
-                      <span class="crawler-agent-purpose">{{ agent.purpose }}</span>
-                      {% if item.agents|length > 1 and loop.first %}<span class="crawler-tag">默认</span>{% endif %}
-                      {% if agent.mobile %}<span class="crawler-tag">移动</span>{% endif %}
-                      {% if agent.robots_user_agent %}<span class="crawler-tag">robots 专用 UA</span>{% endif %}
-                      {% if agent.usage_token %}<span class="crawler-tag">内容使用 {{ agent.usage_token }}</span>{% endif %}
-                      {% for h_name, h_val in agent.page_headers %}{% if h_name|lower == 'range' %}<span class="crawler-tag">Range {{ h_val }}</span>{% endif %}{% endfor %}
-                    </li>
-                    {% endfor %}
-                  </ul>
-                </td>
-                <td>
-                  <div class="crawler-capability">
-                    <span class="crawler-identity{% if item.identity != '公开标识' %} is-approx{% endif %}">{{ item.identity }}</span>
-                    {% if item.render %}
-                    <span class="crawler-render-badge is-supported">抓取 + Chromium 渲染</span>
-                    <span class="crawler-render-agent">渲染标识：<code>{{ item.render.token }}</code></span>
-                    {% else %}
-                    <span class="crawler-render-badge">仅原始 HTTP 抓取</span>
-                    {% endif %}
-                  </div>
-                </td>
-                <td>
-                  <p class="crawler-desc">{{ item.description }}</p>
-                  <div class="crawler-sources">
-                    {% for label, link in item.sources %}
-                    <a href="{{ link }}" target="_blank" rel="noreferrer">{{ label }}<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
-                    {% endfor %}
-                  </div>
-                </td>
-              </tr>
-              {% endfor %}
-              <tr class="checklist-empty" id="crawler-platform-empty" hidden><td colspan="5">没有匹配的平台或爬虫标识，请更换关键词或切换分组。</td></tr>
-            </tbody>
-          </table>
-        </div>
-
-        <h4 class="subheading">响应字段与执行机制</h4>
-        <div class="table-wrap" role="region" aria-label="多平台爬虫测试响应字段" tabindex="0">
-          <table class="parameter-table">
-            <thead><tr><th scope="col">字段</th><th scope="col">类型</th><th scope="col">说明</th></tr></thead>
-            <tbody>
-              <tr><th scope="row"><code>platform</code> / <code>agent</code></th><td><span class="param-type">string</span></td><td>实际执行的平台 ID 与抓取标识 <code>token</code></td></tr>
-              <tr><th scope="row"><code>identity</code></th><td><span class="param-type">string</span></td><td>身份类别：<code>公开标识</code>、<code>关联爬虫参考</code>、<code>公开名称模拟</code> 或 <code>通用预览</code></td></tr>
-              <tr><th scope="row"><code>url</code></th><td><span class="param-type">string</span></td><td>规范化后的目标 URL</td></tr>
-              <tr><th scope="row"><code>spider</code></th><td><span class="param-type">object</span></td><td>原始 HTTP 抓取结果，含 <code>status</code>（<code>passed</code> / <code>failed</code> / <code>skipped</code>）、<code>robots</code>（含 <code>allowed</code> / <code>matched</code> / <code>detail</code>，Gemini <code>Googlebot</code> 另含 <code>content_use</code> 反映 <code>Google-Extended</code> 规则）、<code>request</code>（状态码、实际请求头、部分响应头、重定向链、耗时与字节数）、<code>is_html</code>、<code>raw_html</code>（文本响应，上限 2 MB）、<code>truncated</code> 与 <code>content</code>（HTML 标题、H1、Canonical、索引指令、正文预览与站内链接数）；被 <code>robots.txt</code> 拦截或网络异常时返回 <code>reason</code>、<code>observed_responses</code> 及 <code>attempted_request</code></td></tr>
-              <tr><th scope="row"><code>render</code></th><td><span class="param-type">object</span></td><td>仅支持渲染的平台（{% for item in crawler_render_platforms %}<code>{{ item.id }}</code>{% if not loop.last %} / {% endif %}{% endfor %}）返回；需 <code>spider</code> 取得 HTTP 200 HTML 且渲染标识通过 <code>robots.txt</code> 核验后执行 Playwright Chromium 渲染（否则 <code>status="skipped"</code>），包含 <code>status</code>（<code>passed</code> / <code>warning</code> / <code>failed</code> / <code>skipped</code>）、<code>engine</code>、<code>user_agent</code>、<code>request</code>、<code>comparison</code>（词数/正文/内链/标题/H1 差异）、<code>rendered_content</code>、<code>rendered_html</code>（上限 2 MB）、<code>diagnostics</code>（脚本/控制台/资源异常）与 <code>robots</code></td></tr>
-            </tbody>
-          </table>
-        </div>
-        <details class="reference-details example-details">
-          <summary>多平台抓取响应结构示意<svg class="icon" aria-hidden="true"><use href="#icon-chevron" /></svg></summary>
-          <div class="code-block"><div class="code-toolbar"><span>JSON</span><span class="code-caption">POST /api/v1/crawler/test 响应示意</span></div><pre><code>{
-  "success": true,
-  "message": "ok",
-  "data": {
-    "platform": "google",
-    "agent": "Googlebot",
-    "identity": "公开标识",
-    "url": "https://example.com/",
-    "spider": {
-      "status": "passed",
-      "request": {
-        "requested_url": "https://example.com/",
-        "final_url": "https://example.com/",
-        "status_code": 200,
-        "outcome": "success",
-        "headers": { "User-Agent": "...", "Accept": "*/*", "Accept-Encoding": "gzip, deflate" },
-        "response_headers": { "content-type": "text/html; charset=utf-8" },
-        "redirect_chain": [],
-        "response_time_ms": 182,
-        "size_bytes": 12480
-      },
-      "robots": {
-        "url": "https://example.com/robots.txt",
-        "target": "https://example.com/",
-        "token": "Googlebot",
-        "allowed": true,
-        "status_code": 200,
-        "matched": "*",
-        "detail": "匹配 * 规则，允许抓取当前路径。"
-      },
-      "is_html": true,
-      "raw_html": "&lt;!doctype html&gt;...",
-      "truncated": false,
-      "content": {
-        "title": "Example Domain",
-        "h1": "Example Domain",
-        "h1_count": 1,
-        "canonical": "https://example.com/",
-        "directives": [],
-        "word_count": 28,
-        "body_text_length": 156,
-        "body_text_preview": "...",
-        "internal_link_count": 1
-      }
-    },
-    "render": {
-      "status": "passed",
-      "engine": "Playwright Chromium",
-      "user_agent": "...",
-      "request": { "status_code": 200, "render_time_ms": 940, "network_idle_timed_out": false },
-      "comparison": {
-        "initial_word_count": 28,
-        "rendered_word_count": 28,
-        "word_delta": 0,
-        "body_text_delta": 0,
-        "initial_truncated": false
-      },
-      "rendered_content": { "title": "Example Domain", "h1": "Example Domain", "body_text_length": 156 },
-      "rendered_html": { "label": "JavaScript 渲染后 HTML", "html": "...", "html_bytes": 12510, "truncated": false, "capture_state": "network_idle" },
-      "diagnostics": { "page_errors": [], "console_errors": [], "failed_resources": [], "http_errors": [], "blocked_private_resources": [] },
-      "robots": { "token": "Googlebot", "allowed": true }
-    }
-  }
-}</code></pre></div>
-        </details>
-        <dl class="response-notes">
-          <div><dt><code>400</code></dt><dd>目标 URL 格式无效、非 HTTP(S)、域名无法解析或指向本地/内网地址。</dd></div>
-          <div><dt><code>422</code></dt><dd>未知的 <code>platform</code>，或该平台不支持所传 <code>agent</code> 标识。</dd></div>
-          <div><dt><code>502</code></dt><dd>重定向超过 5 次。</dd></div>
-        </dl>
-        <p class="doc-note"><strong>模拟边界与运行说明</strong>：多平台接口如实返回目标站点对所选标识的响应（遇到 <code>403</code> / <code>429</code> 或 WAF 拦截时不回退普通浏览器 UA）；原始响应与渲染 DOM 源码各自最多读取 2 MB 并标记 <code>truncated</code>；Googlebot 与 bingbot 的 Chrome 版本按本地 Chromium 填写（无渲染环境使用固定样本），百度渲染阶段会以 <code>Baiduspider-render</code> 独立核验 <code>robots.txt</code>；启用渲染需服务端设置 <code>ALLOW_PLAYWRIGHT=true</code> 并安装 Chromium。所有请求均由当前工具服务器发起，不代表各平台官方 IP。</p>
-
-        <h4 class="subheading">Google 专用接口（含诊断评分与对照回退）</h4>
-        <p class="doc-note">与上方多平台如实模拟接口不同，以下 Google 专用接口除抓取与渲染外，额外提供评分（<code>score</code>）、检查项（<code>checks</code>）、问题清单（<code>issues</code>）、渲染模式总览（<code>overview</code>），并在模拟 Googlebot 遭遇 WAF 拦截时提供普通浏览器对照回退。</p>
-        <div class="endpoint"><span class="method method-post">POST</span><code>/api/v1/google-crawler/googlebot</code></div><p class="endpoint-description">检查 robots.txt、HTTP 状态、索引指令和初始 HTML。</p>
-        <div class="endpoint"><span class="method method-post">POST</span><code>/api/v1/google-crawler/google-render</code></div><p class="endpoint-description">运行抓取前置检查与 Chromium JavaScript 渲染诊断。</p>
-        <div class="endpoint"><span class="method method-post">POST</span><code>/api/v1/google-crawler/test</code></div><p class="endpoint-description">一次返回 Googlebot 与 Google Render 两项结果。</p>
-        <div class="code-block"><div class="code-toolbar"><span>JSON</span><span class="code-caption">Google 专用接口请求体</span></div><pre><code>{
-  "url": "https://example.com/"
-}</code></pre></div>
-      </section>
-
       <section class="doc-section" id="seo-checklist" data-doc-section aria-labelledby="seo-checklist-title">
         <h2 id="seo-checklist-title">检测清单说明</h2>
-        <p>网站 SEO 审计提供 26 项诊断清单与六个维度的评分明细。清单展示诊断证据，问题清单仅收录未通过项，并按影响程度分为 P0、P1、P2。</p>
+        <p>SEO 的 26 项覆盖清单按检查主题汇总证据。实际计分使用 {{ catalogs.seo.rule_count }} 条规则，另有 {{ seo_advisories|length }} 项辅助复核。一个检查主题可能对应多条计分规则。</p>
         <div class="checklist-concepts"><div><h3>覆盖清单</h3><p>标记通过、待优化、待核验或不适用。</p></div><div><h3>问题清单</h3><p>未通过项及其优先级，帮助安排修复。</p></div><div><h3>维度评分</h3><p>按站点信号汇总，不等于问题数量求和。</p></div></div>
-        <p class="doc-note">26项清单用于展示检查证据；各维度的实际权重与计算方式见 <a href="#seo-scoring">SEO 评分规则</a>。</p>
+        <p class="doc-note">例如，内容深度检查同时参考模板内容充实度和跨页重复正文。按 <code>result.seo.coverage_checks</code> 查看覆盖清单，按 <code>result.audit_report.checks</code> 查看计分项。权重与计算方式见 <a href="#seo-scoring">SEO 评分规则</a>。</p>
         <p class="doc-note"><code>task_type=site_seo_audit</code> 未开启 Full Audit 时最多采样 8 页；开启后默认 12 页，<code>max_pages</code> 范围为 5–10000。</p>
         <div class="checklist-controls" hidden><label class="checklist-search"><span class="sr-only">搜索检查项</span><input type="search" id="checklist-search" placeholder="搜索检查项或编号" /></label><label><span class="sr-only">按评分维度筛选</span><select id="checklist-dimension"><option value="">全部维度</option><option>技术 SEO</option><option>内容质量</option><option>页面 SEO</option><option>结构化数据</option><option>性能体验</option><option>AI 搜索 / GEO</option><option>数据衡量（辅助）</option></select></label><span class="checklist-count" id="checklist-count" role="status" aria-live="polite">26 项检查</span></div>
         <div class="table-wrap" role="region" aria-label="26 项 SEO 检测清单" tabindex="0"><table class="checklist-table"><thead><tr><th scope="col">编号</th><th scope="col">归属维度</th><th scope="col">检查项</th><th scope="col">检查标准</th></tr></thead><tbody>
@@ -502,8 +297,8 @@
       </section>
 
       <section class="doc-section scoring-section" id="seo-scoring" data-doc-section aria-labelledby="seo-scoring-title">
-        <div class="section-heading"><h2 id="seo-scoring-title">SEO 评分规则</h2><span class="section-note">{{ seo_version }}</span></div>
-        <p><code>{{ seo_version }}</code>：覆盖「技术 SEO、内容质量、页面 SEO、结构化数据、性能体验、AI 搜索支持」六大维度，共 {{ seo_rule_count }} 项计分检查、合计 100 分（技术 SEO {{ seo_weights.technical }}% / 内容质量 {{ seo_weights.content_quality }}% / 页面 SEO {{ seo_weights.on_page }}% / 结构化数据 {{ seo_weights.schema }}% / 性能体验 {{ seo_weights.performance }}% / AI 搜索支持 {{ seo_weights.ai_search }}%），另含 {{ seo_advisories|length }} 项不计分辅助复核。每项右侧显示基础满分。</p>
+        <div class="section-heading"><h2 id="seo-scoring-title">SEO 评分规则</h2><span class="section-note">{{ catalogs.seo.scoring_version }}</span></div>
+        <p><code>{{ catalogs.seo.scoring_version }}</code>：覆盖「技术 SEO、内容质量、页面 SEO、结构化数据、性能体验、AI 搜索支持」六大维度，共 {{ catalogs.seo.rule_count }} 项计分检查、合计 100 分（技术 SEO {{ seo_weights.technical }}% / 内容质量 {{ seo_weights.content_quality }}% / 页面 SEO {{ seo_weights.on_page }}% / 结构化数据 {{ seo_weights.schema }}% / 性能体验 {{ seo_weights.performance }}% / AI 搜索支持 {{ seo_weights.ai_search }}%），另含 {{ seo_advisories|length }} 项不计分辅助复核。每项右侧显示基础满分。</p>
         <div class="scoring-formula"><strong>SEO 总分</strong><p>Σ（有效维度分 × 维度权重）÷ 有效权重之和</p><span>维度分 = 维度已获积分 ÷ 维度已测积分 × 100；不适用项（na）在维度内归一，待核验项不计入已测分母，同步展示证据覆盖率与分数区间。</span></div>
         <div class="scoring-grid" aria-label="SEO 六个维度的评分细则">
           {% for key, rules in seo_rules.items() %}
@@ -679,52 +474,131 @@
       </section>
 
       <section class="doc-section scoring-section" id="geo-scoring" data-doc-section aria-labelledby="geo-scoring-title">
-        <div class="section-heading"><h2 id="geo-scoring-title">GEO 评分规则</h2><span class="section-note">onsite-geo-v3</span></div>
-        <p><code>onsite-geo-v3</code>：保留「可获取、可理解、可引用、可推荐」四大阶段与六项诊断骨架，共 27 项唯一检查、合计 100 分（可获取 35% / 可理解 30% / 可引用 20% / 可推荐 15%）。评分表示站内就绪度，不是引用概率。</p>
+        <div class="section-heading"><h2 id="geo-scoring-title">GEO 评分规则</h2><span class="section-note">{{ catalogs.geo.scoring_version }}</span></div>
+        <p><code>{{ catalogs.geo.scoring_version }}</code>：保留「可获取、可理解、可引用、可推荐」四大阶段与六项诊断骨架，共 {{ catalogs.geo.rule_count }} 项唯一检查、合计 100 分（可获取 35% / 可理解 30% / 可引用 20% / 可推荐 15%）。评分表示站内就绪度，不是引用概率。</p>
         <div class="scoring-formula"><strong>GEO总分</strong><p>Σ（有效维度分 × 维度权重）÷ 有效权重之和</p><span>维度分按已核验的适用项计算；同时展示未知项、证据覆盖率及分数区间。</span></div>
         <p class="doc-note">维度标题标注主要优化阶段；同一维度也可支持其他阶段。“可推荐”表示站内准备条件，实际推荐仍需独立验证。</p>
-        <div class="scoring-grid" aria-label="GEO六维评分细项"><article class="scoring-card" data-geo-dimension="access" data-weight="20" aria-labelledby="geo-access-title">
-  <header class="scoring-card-header"><h3 id="geo-access-title">可获取：访问与抓取可达性</h3><span class="scoring-weight">20%</span></header>
-  <p class="scoring-basis">全局满分分配 20分</p>
-  <ul class="scoring-rules"><li class="scoring-rule" data-geo-check="GEO-001" data-points="5"><span class="scoring-rule-label">HTTP / HTTPS / 主域 / 重定向</span><strong class="scoring-rule-value">5分</strong><p class="scoring-rule-note">HTTP状态、HTTPS、软404、主域统一与重定向链（≤1跳）</p></li><li class="scoring-rule" data-geo-check="GEO-002" data-points="6"><span class="scoring-rule-label">robots.txt / AI 检索爬虫 / Content-Signal</span><strong class="scoring-rule-value">6分</strong><p class="scoring-rule-note">主流检索爬虫放行（国际+中文站国内爬虫）、Content-Signal 与 Google-Extended 提示</p></li><li class="scoring-rule" data-geo-check="GEO-003" data-points="5"><span class="scoring-rule-label">CDN / WAF / AI 爬虫探针 / 访问挑战</span><strong class="scoring-rule-value">5分</strong><p class="scoring-rule-note">AI 爬虫 UA 实测无 403/429、WAF 拦截、验证码或登录挑战</p></li><li class="scoring-rule" data-geo-check="GEO-025" data-points="4"><span class="scoring-rule-label">TTFB / HTML 获取耗时</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">页面加载速度（TTFB与HTML获取）</p></li></ul>
-
-  <p class="scoring-card-note">按目标路径核对检索权限并实测代表性 AI 爬虫 UA 的 WAF 放行；多时段持续稳定性移入持续观测层，避免卡死首次诊断就绪状态。</p>
-</article>
-<article class="scoring-card" data-geo-dimension="discovery" data-weight="15" aria-labelledby="geo-discovery-title">
-  <header class="scoring-card-header"><h3 id="geo-discovery-title">可获取：页面发现与可索引性</h3><span class="scoring-weight">15%</span></header>
-  <p class="scoring-basis">全局满分分配 15分</p>
-  <ul class="scoring-rules"><li class="scoring-rule" data-geo-check="GEO-005" data-points="2"><span class="scoring-rule-label">导航链接 / 语义锚文本</span><strong class="scoring-rule-value">2分</strong><p class="scoring-rule-note">可抓取 HTML 导航与清晰锚文本内链</p></li><li class="scoring-rule" data-geo-check="GEO-006" data-points="3"><span class="scoring-rule-label">XML Sitemap / lastmod / 发现覆盖</span><strong class="scoring-rule-value">3分</strong><p class="scoring-rule-note">Sitemap 合法性、HTTPS、lastmod、robots 声明与页面发现覆盖</p></li><li class="scoring-rule" data-geo-check="GEO-007" data-points="2"><span class="scoring-rule-label">Canonical / HTTP Link / 重定向</span><strong class="scoring-rule-value">2分</strong><p class="scoring-rule-note">自引用规范网址与跳转目标一致</p></li><li class="scoring-rule" data-geo-check="GEO-008" data-points="2"><span class="scoring-rule-label">Meta Robots / X-Robots-Tag</span><strong class="scoring-rule-value">2分</strong><p class="scoring-rule-note">索引与摘要指令（Noindex/Nosnippet）</p></li><li class="scoring-rule" data-geo-check="GEO-024" data-points="4"><span class="scoring-rule-label">llms.txt / llms-full.txt / Markdown 直出</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">llms.txt 结构与链接可达性、llms-full.txt 或 .md 纯文本直出</p></li><li class="scoring-rule" data-geo-check="GEO-026" data-points="2"><span class="scoring-rule-label">静态路径 / 查询参数 / 会话标识 / 哈希路由</span><strong class="scoring-rule-value">2分</strong><p class="scoring-rule-note">URL静态化与语义规范</p></li></ul>
-
-  <p class="scoring-card-note">检查传统 Sitemap 与 AI 专属 llms.txt 双发现通道及索引指令；底层搜索引擎实际收录另行观测。</p>
-</article>
-<article class="scoring-card" data-geo-dimension="extraction" data-weight="18" aria-labelledby="geo-extraction-title">
-  <header class="scoring-card-header"><h3 id="geo-extraction-title">可理解：正文读取与信息提取</h3><span class="scoring-weight">18%</span></header>
-  <p class="scoring-basis">全局满分分配 18分</p>
-  <ul class="scoring-rules"><li class="scoring-rule" data-geo-check="GEO-009" data-points="7"><span class="scoring-rule-label">初始 HTML 正文 / 反 CSR 空壳</span><strong class="scoring-rule-value">7分</strong><p class="scoring-rule-note">初始 HTML 核心正文直出，识别并阻断 CSR 空壳与 Loading 占位页</p></li><li class="scoring-rule" data-geo-check="GEO-010" data-points="5"><span class="scoring-rule-label">语义表格 / 列表 / 代码 / 图片 Alt</span><strong class="scoring-rule-value">5分</strong><p class="scoring-rule-note">标准 HTML 表格（thead/th）、关键信息载体与图片替代文本完整</p></li><li class="scoring-rule" data-geo-check="GEO-011" data-points="4"><span class="scoring-rule-label">原始 HTML / 渲染 DOM 一致性</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">正文、核心标题、表格与内链在原始与渲染 DOM 中的留存率</p></li><li class="scoring-rule" data-geo-check="GEO-027" data-points="2"><span class="scoring-rule-label">HTML 体量 / 正文信噪比</span><strong class="scoring-rule-value">2分</strong><p class="scoring-rule-note">控制单页 HTML 抓取体积与有效正文占比，降低 RAG Token 噪音</p></li></ul>
-
-  <p class="scoring-card-note">直接检查初始 HTML 正文直出与语义载体质量；未完成浏览器对照时，渲染一致性保留待核验。</p>
-</article>
-<article class="scoring-card" data-geo-dimension="semantics" data-weight="12" aria-labelledby="geo-semantics-title">
-  <header class="scoring-card-header"><h3 id="geo-semantics-title">可理解：元数据与实体语义</h3><span class="scoring-weight">12%</span></header>
-  <p class="scoring-basis">全局满分分配 12分</p>
-  <ul class="scoring-rules"><li class="scoring-rule" data-geo-check="GEO-021" data-points="2"><span class="scoring-rule-label">Title / Description / HTML lang</span><strong class="scoring-rule-value">2分</strong><p class="scoring-rule-note">页面 TDK 完整性、跨页唯一性与语言元数据</p></li><li class="scoring-rule" data-geo-check="GEO-022" data-points="3"><span class="scoring-rule-label">name / @id / sameAs / about / mentions</span><strong class="scoring-rule-value">3分</strong><p class="scoring-rule-note">实体命名一致、稳定 @id 与权威实体关联</p></li><li class="scoring-rule" data-geo-check="GEO-023" data-points="5"><span class="scoring-rule-label">JSON-LD / Schema.org / 正文一致</span><strong class="scoring-rule-value">5分</strong><p class="scoring-rule-note">按全页面类型部署标准 Schema.org（Organization/Product/TechArticle/FAQPage）及正文对齐</p></li><li class="scoring-rule" data-geo-check="GEO-028" data-points="2"><span class="scoring-rule-label">Hreflang / 多语言区域标记</span><strong class="scoring-rule-value">2分</strong><p class="scoring-rule-note">多语言站点条件适用（单语种站自动不适用，不误扣分）</p></li></ul>
-
-  <p class="scoring-card-note">将标准 Schema.org 与 sameAs 实体关联提级为核心维度；严格遵循标准词表，不要求堆砌或自定义非标准字段。</p>
-</article>
-<article class="scoring-card" data-geo-dimension="answers" data-weight="20" aria-labelledby="geo-answers-title">
-  <header class="scoring-card-header"><h3 id="geo-answers-title">可引用：内容价值与答案适配</h3><span class="scoring-weight">20%</span></header>
-  <p class="scoring-basis">全局满分分配 20分</p>
-  <ul class="scoring-rules"><li class="scoring-rule" data-geo-check="GEO-012" data-points="5"><span class="scoring-rule-label">Title / 单 H1 / 正文主题</span><strong class="scoring-rule-value">5分</strong><p class="scoring-rule-note">Title/H1 意图聚焦、单 H1 规范与正文对应</p></li><li class="scoring-rule" data-geo-check="GEO-013" data-points="5"><span class="scoring-rule-label">首段结论 / 问答标题 / TL;DR 摘要</span><strong class="scoring-rule-value">5分</strong><p class="scoring-rule-note">首段结论前置、关键信息区与问答摘要结构</p></li><li class="scoring-rule" data-geo-check="GEO-014" data-points="4"><span class="scoring-rule-label">段落指代 / 标题层级</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">标题层级规范与段落自包含性</p></li><li class="scoring-rule" data-geo-check="GEO-015" data-points="4"><span class="scoring-rule-label">页面任务 / 规格对比 / 核心信息</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">按产品、对比选型、文档、服务等页面类型核验任务核心信息</p></li><li class="scoring-rule" data-geo-check="GEO-016" data-points="2"><span class="scoring-rule-label">量化数据 / 重复段落 / 空泛表达</span><strong class="scoring-rule-value">2分</strong><p class="scoring-rule-note">具象量化表达与低冗余</p></li></ul>
-
-  <p class="scoring-card-note">主题、位置、组织及任务结构属于可观测结构代理指标，不鼓励刻意切碎长文或堆砌关键词。</p>
-</article>
-<article class="scoring-card" data-geo-dimension="trust" data-weight="15" aria-labelledby="geo-trust-title">
-  <header class="scoring-card-header"><h3 id="geo-trust-title">可推荐：站内可信度与时效性</h3><span class="scoring-weight">15%</span></header>
-  <p class="scoring-basis">全局满分分配 15分</p>
-  <ul class="scoring-rules"><li class="scoring-rule" data-geo-check="GEO-017" data-points="4"><span class="scoring-rule-label">Author / Publisher / Organization / 责任团队</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">页面可见署名与结构化发布主体双信号</p></li><li class="scoring-rule" data-geo-check="GEO-018" data-points="5"><span class="scoring-rule-label">关键主张 / 出处链接 / 参考来源区</span><strong class="scoring-rule-value">5分</strong><p class="scoring-rule-note">排除购买/登录等非来源链接，识别行内来源、标准编号与参考来源区</p></li><li class="scoring-rule" data-geo-check="GEO-019" data-points="4"><span class="scoring-rule-label">datePublished / dateModified / 版本 / 报价</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">中英文可见日期与机器可读日期、适用版本与产品报价明确度</p></li><li class="scoring-rule" data-geo-check="GEO-020" data-points="2"><span class="scoring-rule-label">跨页实体 / 报价 / 事实一致性</span><strong class="scoring-rule-value">2分</strong><p class="scoring-rule-note">跨采样页自动核验组织名、@id 与产品报价冲突（单页或无结构化实体时为不适用）</p></li></ul>
-
-  <p class="scoring-card-note">日期与版本按页面用途判断；跨页自动初筛覆盖已采样结构化实体，深度事实仍建议人工复核。</p>
-</article></div>
+        {# 仅维护卡片短标题与解释。计分项、顺序、维度和分值均来自服务端目录。 #}
+        {% set geo_labels = {
+          "GEO-001": "HTTP / HTTPS / 主域 / 重定向",
+          "GEO-002": "robots.txt / AI 检索爬虫 / Content-Signal",
+          "GEO-003": "CDN / WAF / AI 爬虫探针 / 访问挑战",
+          "GEO-025": "TTFB / HTML 获取耗时",
+          "GEO-005": "导航链接 / 语义锚文本",
+          "GEO-006": "XML Sitemap / lastmod / 发现覆盖",
+          "GEO-007": "Canonical / HTTP Link / 重定向",
+          "GEO-008": "Meta Robots / X-Robots-Tag",
+          "GEO-024": "llms.txt / llms-full.txt / Markdown 直出",
+          "GEO-026": "静态路径 / 查询参数 / 会话标识 / 哈希路由",
+          "GEO-009": "初始 HTML 正文 / 反 CSR 空壳",
+          "GEO-010": "语义表格 / 列表 / 代码 / 图片 Alt",
+          "GEO-011": "原始 HTML / 渲染 DOM 一致性",
+          "GEO-027": "HTML 体量 / 正文信噪比",
+          "GEO-021": "Title / Description / HTML lang",
+          "GEO-022": "name / @id / sameAs / about / mentions",
+          "GEO-023": "JSON-LD / Schema.org / 正文一致",
+          "GEO-028": "Hreflang / 多语言区域标记",
+          "GEO-012": "Title / 单 H1 / 正文主题",
+          "GEO-013": "首段结论 / 问答标题 / TL;DR 摘要",
+          "GEO-014": "段落指代 / 标题层级",
+          "GEO-015": "页面任务 / 规格对比 / 核心信息",
+          "GEO-016": "量化数据 / 重复段落 / 空泛表达",
+          "GEO-017": "Author / Publisher / Organization / 责任团队",
+          "GEO-018": "关键主张 / 出处链接 / 参考来源区",
+          "GEO-019": "datePublished / dateModified / 版本 / 报价",
+          "GEO-020": "跨页实体 / 报价 / 事实一致性"
+        } %}
+        {% set geo_card_notes = {
+          "access": "按目标路径核对检索权限并实测代表性 AI 爬虫 UA 的 WAF 放行；多时段持续稳定性移入持续观测层，避免卡死首次诊断就绪状态。",
+          "discovery": "检查传统 Sitemap 与 AI 专属 llms.txt 双发现通道及索引指令；底层搜索引擎实际收录另行观测。",
+          "extraction": "直接检查初始 HTML 正文直出与语义载体质量；未完成浏览器对照时，渲染一致性保留待核验。",
+          "semantics": "将标准 Schema.org 与 sameAs 实体关联提级为核心维度；严格遵循标准词表，不要求堆砌或自定义非标准字段。",
+          "answers": "主题、位置、组织及任务结构属于可观测结构代理指标，不鼓励刻意切碎长文或堆砌关键词。",
+          "trust": "日期与版本按页面用途判断；跨页自动初筛覆盖已采样结构化实体，深度事实仍建议人工复核。"
+        } %}
+        {% set check_notes = {
+          "GEO-001": "HTTP状态、HTTPS、软404、主域统一与重定向链（≤1跳）",
+          "GEO-002": "主流检索爬虫放行（国际+中文站国内爬虫）、Content-Signal 与 Google-Extended 提示",
+          "GEO-003": "AI 爬虫 UA 实测无 403/429、WAF 拦截、验证码或登录挑战",
+          "GEO-025": "页面加载速度（TTFB与HTML获取）",
+          "GEO-005": "可抓取 HTML 导航与清晰锚文本内链",
+          "GEO-006": "Sitemap 合法性、HTTPS、lastmod、robots 声明与页面发现覆盖",
+          "GEO-007": "自引用规范网址与跳转目标一致",
+          "GEO-008": "索引与摘要指令（Noindex/Nosnippet）",
+          "GEO-024": "llms.txt 结构与链接可达性、llms-full.txt 或 .md 纯文本直出",
+          "GEO-026": "URL静态化与语义规范",
+          "GEO-009": "初始 HTML 核心正文直出，识别并阻断 CSR 空壳与 Loading 占位页",
+          "GEO-010": "标准 HTML 表格（thead/th）、关键信息载体与图片替代文本完整",
+          "GEO-011": "正文、核心标题、表格与内链在原始与渲染 DOM 中的留存率",
+          "GEO-027": "控制单页 HTML 抓取体积与有效正文占比，降低 RAG Token 噪音",
+          "GEO-021": "页面 TDK 完整性、跨页唯一性与语言元数据",
+          "GEO-022": "实体命名一致、稳定 @id 与权威实体关联",
+          "GEO-023": "按全页面类型部署标准 Schema.org（Organization/Product/TechArticle/FAQPage）及正文对齐",
+          "GEO-028": "多语言站点条件适用（单语种站自动不适用，不误扣分）",
+          "GEO-012": "Title/H1 意图聚焦、单 H1 规范与正文对应",
+          "GEO-013": "首段结论前置、关键信息区与问答摘要结构",
+          "GEO-014": "标题层级规范与段落自包含性",
+          "GEO-015": "按产品、对比选型、文档、服务等页面类型核验任务核心信息",
+          "GEO-016": "具象量化表达与低冗余",
+          "GEO-017": "页面可见署名与结构化发布主体双信号",
+          "GEO-018": "排除购买/登录等非来源链接，识别行内来源、标准编号与参考来源区",
+          "GEO-019": "中英文可见日期与机器可读日期、适用版本与产品报价明确度",
+          "GEO-020": "跨采样页自动核验组织名、@id 与产品报价冲突（单页或无结构化实体时为不适用）",
+          "SGEO-001": "HTTP 状态码与重定向，HTTPS 301，WWW/非 WWW 主域统一，混合内容，安全响应头",
+          "SGEO-002": "robots.txt，AI 爬虫访问矩阵，CSS/JS 渲染资源放行，Content-Signal",
+          "SGEO-003": "CDN/WAF 放行，AI 检索爬虫探针，403/429 与人机验证",
+          "SGEO-025": "服务器响应耗时，TTFB，HTML 获取耗时",
+          "SGEO-027": "Viewport 视口声明，缩放控制，横向滚动溢出，正文字号与触控目标",
+          "SGEO-028": "HTML 页面体量，正文信噪比，渲染阻塞资源",
+          "SGEO-029": "图片地址可发现性，图片尺寸预留（CLS），懒加载策略，图片文件名语义",
+          "SGEO-005": "内链结构与 Anchor Text，站内坏链，站内误加 Nofollow，孤儿页面",
+          "SGEO-006": "XML Sitemap，HTTPS 与 lastmod，目标页 200/可索引，Noindex 冲突",
+          "SGEO-007": "自引用 Canonical，HTTP Link 规范头，目标 200/可索引，跨页正文等价",
+          "SGEO-008": "Noindex 标签，Meta Robots 与 X-Robots-Tag，AI 索引限制，功能页排除",
+          "SGEO-024": "llms.txt，llms-full.txt，Markdown 纯文本直出",
+          "SGEO-026": "URL 结构，小写连字符路径，异常长 URL（>100 字符），参数与哈希路由",
+          "SGEO-009": "异步加载与 SSR/CSR，初始 HTML 正文直出，反 CSR 空壳",
+          "SGEO-010": "语义表格（thead/th），列表与代码块，规格对比载体",
+          "SGEO-031": "图片 Alt 标签，内容图片覆盖率，链接图片 Alt，装饰图排除",
+          "SGEO-011": "原始与渲染 DOM 一致性，正文/标题/内链留存，TDK/Canonical/Noindex/JSON-LD 一致",
+          "SGEO-021": "Title 页面标题，Meta Description，跨页去重，HTML Lang 标签",
+          "SGEO-022": "实体命名与 @id，sameAs/about/mentions，BreadcrumbList",
+          "SGEO-023": "结构化数据，JSON-LD / Microdata / RDFa，业务模板 Schema，Schema 与正文一致",
+          "SGEO-030": "Hreflang 标签，自引用与相互回指，x-default，单语 N/A",
+          "SGEO-012": "唯一 H1 标签，空标题排查，Title/H1 与正文主题一致",
+          "SGEO-013": "答案块，定义块，首句直答，Q&A 问答标题与 TL;DR",
+          "SGEO-014": "H 标签层级（H1–H6），内容分块与自包含段落，长文目录（TOC）",
+          "SGEO-015": "模板内容充实度，薄内容排查，产品/文档/对比核心信息",
+          "SGEO-032": "跨页重复正文，同语言同模板 5-gram 相似度去重",
+          "SGEO-016": "量化数据与规格范围，单页低冗余，反空泛营销表达",
+          "SGEO-017": "Who 作者身份与简介，官方发布主体，联系方式，隐私/条款/退款页",
+          "SGEO-018": "统计信息与来源引用，行内出处与参考来源区，专家信号与研究方法",
+          "SGEO-019": "datePublished/dateModified，可见发布/更新日期，适用版本，产品报价",
+          "SGEO-020": "跨页实体一致，组织名与 @id 校验，同产品报价冲突排查"
+        } %}
+        {% macro scoring_cards(catalog) %}
+        {% set kind = catalog.kind %}
+        <div class="scoring-grid" aria-label="{{ kind|upper }}六维评分细项">
+          {% for dimension in catalog.dimensions %}
+          {% set weight = (dimension.weight * 100)|round|int %}
+          {% set rules = catalog.rules|selectattr("dimension", "equalto", dimension.key)|list %}
+          <article class="scoring-card" data-{{ kind }}-dimension="{{ dimension.key }}" data-weight="{{ weight }}" aria-labelledby="{{ kind }}-{{ dimension.key }}-title">
+            <header class="scoring-card-header"><h3 id="{{ kind }}-{{ dimension.key }}-title">{{ dimension.label }}</h3><span class="scoring-weight">{{ weight }}%</span></header>
+            <p class="scoring-basis">全局满分分配 {{ rules|sum(attribute='max_points') }}分 · 共 {{ rules|length }} 项</p>
+            <ul class="scoring-rules">
+              {% for rule in rules %}
+              <li class="scoring-rule" data-{{ kind }}-check="{{ rule.id }}" data-points="{{ rule.max_points }}">
+                <span class="scoring-rule-label">{{ geo_labels.get(rule.id, rule.label) }}</span><strong class="scoring-rule-value">{{ rule.max_points }}分</strong>
+                {% if rule.id in check_notes %}<p class="scoring-rule-note">{{ check_notes[rule.id] }}</p>{% endif %}
+              </li>
+              {% endfor %}
+            </ul>
+            {% if kind == "geo" and dimension.key in geo_card_notes %}<p class="scoring-card-note">{{ geo_card_notes[dimension.key] }}</p>{% endif %}
+          </article>
+          {% endfor %}
+        </div>
+        {% endmacro %}
+        {{ scoring_cards(catalogs.geo) }}
         <h3 class="subheading">统一计分与阻断规则</h3>
         <ul><li>单项 value 在0–1之间；确定性检查为0/1，覆盖型按比例，明确的部分满足可为0.5。每项包含状态、证据、判定方式和建议。</li>
 <li>状态分为 pass、partial、fail、unknown、na。不适用项剔除；未检测或证据不足为unknown，绝不当作通过。</li>
@@ -757,73 +631,11 @@
       </section>
       <section class="doc-section scoring-section" id="sgeo-scoring" data-doc-section aria-labelledby="sgeo-scoring-title">
         <span id="seo-geo-scoring" aria-hidden="true"></span>
-        <div class="section-heading"><h2 id="sgeo-scoring-title">SGEO 评分规则</h2><span class="section-note">onsite-sgeo-v3</span></div>
-        <p>与 <code>onsite-geo-v3</code> 统一采用「可获取、可理解、可引用、可推荐」四大阶段与六个诊断维度（可获取 35% / 可理解 30% / 可引用 20% / 可推荐 15%），共 <strong>31 项唯一计分检查</strong>（合计 100 分），另含 <strong>6 项不计分辅助复核与观测</strong>。同一问题只在所属维度计分一次，直接从页面证据计算统一的 SGEO 分数。</p>
+        <div class="section-heading"><h2 id="sgeo-scoring-title">SGEO 评分规则</h2><span class="section-note">{{ catalogs.sgeo.scoring_version }}</span></div>
+        <p>与 <code>{{ catalogs.geo.scoring_version }}</code> 统一采用「可获取、可理解、可引用、可推荐」四大阶段与六个诊断维度（可获取 35% / 可理解 30% / 可引用 20% / 可推荐 15%），共 <strong>{{ catalogs.sgeo.rule_count }} 项唯一计分检查</strong>（合计 100 分），另含 <strong>6 项不计分辅助复核与观测</strong>。同一问题只在所属维度计分一次，直接从页面证据计算统一的 SGEO 分数。</p>
         <div class="scoring-formula"><strong>SGEO总分</strong><p>Σ（已测维度分 × 权重）÷ 已测维度权重之和</p><span>维度分 = 已获积分 ÷ 已测积分 × 100；不适用项在维度内归一，未知项保留在分数区间中。</span></div>
-        <p class="doc-note">在 GEO 27 项底层证据之上，全面融合 SEO 深度检测（混合内容/安全头、渲染资源放行、站内坏链与 nofollow、Sitemap/Canonical/Noindex 交叉冲突、图片 Alt 与尺寸防 CLS、渲染 DOM TDK/Schema 一致性、Hreflang 互返、跨页正文去重及合规信任页），不使用 SEO、GEO 总分或维度分做平均。</p>
-        <div class="scoring-grid" aria-label="SGEO六维评分细项">
-<article class="scoring-card" data-sgeo-dimension="access" data-weight="20" aria-labelledby="sgeo-access-title">
-  <header class="scoring-card-header"><h3 id="sgeo-access-title">可获取：技术SEO</h3><span class="scoring-weight">20%</span></header>
-  <p class="scoring-basis">全局满分分配 20分 · 共 7 项</p>
-  <ul class="scoring-rules">
-<li class="scoring-rule" data-sgeo-check="SGEO-001" data-points="4"><span class="scoring-rule-label">HTTP状态、HTTPS、主域、重定向与混合内容</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">HTTP 状态码与重定向，HTTPS 301，WWW/非 WWW 主域统一，混合内容，安全响应头</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-002" data-points="4"><span class="scoring-rule-label">Robots.txt、AI检索爬虫与渲染资源放行</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">robots.txt，AI 爬虫访问矩阵，CSS/JS 渲染资源放行，Content-Signal</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-003" data-points="4"><span class="scoring-rule-label">CDN/WAF放行与AI爬虫访问挑战</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">CDN/WAF 放行，AI 检索爬虫探针，403/429 与人机验证</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-025" data-points="3"><span class="scoring-rule-label">服务器响应耗时（TTFB与HTML获取）</span><strong class="scoring-rule-value">3分</strong><p class="scoring-rule-note">服务器响应耗时，TTFB，HTML 获取耗时</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-027" data-points="2"><span class="scoring-rule-label">移动端适配（视口声明与可选布局实测）</span><strong class="scoring-rule-value">2分</strong><p class="scoring-rule-note">Viewport 视口声明，缩放控制，横向滚动溢出，正文字号与触控目标</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-028" data-points="2"><span class="scoring-rule-label">HTML体量、正文信噪比与渲染阻塞资源</span><strong class="scoring-rule-value">2分</strong><p class="scoring-rule-note">HTML 页面体量，正文信噪比，渲染阻塞资源</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-029" data-points="1"><span class="scoring-rule-label">图片加载策略与尺寸防抖（CLS）</span><strong class="scoring-rule-value">1分</strong><p class="scoring-rule-note">图片地址可发现性，图片尺寸预留（CLS），懒加载策略，图片文件名语义</p></li>
-</ul></article>
-<article class="scoring-card" data-sgeo-dimension="discovery" data-weight="15" aria-labelledby="sgeo-discovery-title">
-  <header class="scoring-card-header"><h3 id="sgeo-discovery-title">可获取：索引与站内架构</h3><span class="scoring-weight">15%</span></header>
-  <p class="scoring-basis">全局满分分配 15分 · 共 6 项</p>
-  <ul class="scoring-rules">
-<li class="scoring-rule" data-sgeo-check="SGEO-005" data-points="3"><span class="scoring-rule-label">可抓取导航、语义内链与站内坏链/Nofollow</span><strong class="scoring-rule-value">3分</strong><p class="scoring-rule-note">内链结构与 Anchor Text，站内坏链，站内误加 Nofollow，孤儿页面</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-006" data-points="3"><span class="scoring-rule-label">XML Sitemap质量与目标页可用性</span><strong class="scoring-rule-value">3分</strong><p class="scoring-rule-note">XML Sitemap，HTTPS 与 lastmod，目标页 200/可索引，Noindex 冲突</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-007" data-points="3"><span class="scoring-rule-label">Canonical规范链接、目标可达与正文等价</span><strong class="scoring-rule-value">3分</strong><p class="scoring-rule-note">自引用 Canonical，HTTP Link 规范头，目标 200/可索引，跨页正文等价</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-008" data-points="3"><span class="scoring-rule-label">索引与摘要指令（Noindex/Nosnippet）</span><strong class="scoring-rule-value">3分</strong><p class="scoring-rule-note">Noindex 标签，Meta Robots 与 X-Robots-Tag，AI 索引限制，功能页排除</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-024" data-points="2"><span class="scoring-rule-label">llms.txt与Markdown纯文本直出</span><strong class="scoring-rule-value">2分</strong><p class="scoring-rule-note">llms.txt，llms-full.txt，Markdown 纯文本直出</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-026" data-points="1"><span class="scoring-rule-label">URL静态化与语义规范</span><strong class="scoring-rule-value">1分</strong><p class="scoring-rule-note">URL 结构，小写连字符路径，异常长 URL（&gt;100 字符），参数与哈希路由</p></li>
-</ul></article>
-<article class="scoring-card" data-sgeo-dimension="extraction" data-weight="18" aria-labelledby="sgeo-extraction-title">
-  <header class="scoring-card-header"><h3 id="sgeo-extraction-title">可理解：渲染与内容提取</h3><span class="scoring-weight">18%</span></header>
-  <p class="scoring-basis">全局满分分配 18分 · 共 4 项</p>
-  <ul class="scoring-rules">
-<li class="scoring-rule" data-sgeo-check="SGEO-009" data-points="7"><span class="scoring-rule-label">初始HTML核心正文直出与反CSR空壳</span><strong class="scoring-rule-value">7分</strong><p class="scoring-rule-note">异步加载与 SSR/CSR，初始 HTML 正文直出，反 CSR 空壳</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-010" data-points="4"><span class="scoring-rule-label">语义表格与关键信息载体（Table/List/Code）</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">语义表格（thead/th），列表与代码块，规格对比载体</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-031" data-points="3"><span class="scoring-rule-label">内容图片与链接图片Alt文本</span><strong class="scoring-rule-value">3分</strong><p class="scoring-rule-note">图片 Alt 标签，内容图片覆盖率，链接图片 Alt，装饰图排除</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-011" data-points="4"><span class="scoring-rule-label">原始HTML与渲染后DOM一致性</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">原始与渲染 DOM 一致性，正文/标题/内链留存，TDK/Canonical/Noindex/JSON-LD 一致</p></li>
-</ul></article>
-<article class="scoring-card" data-sgeo-dimension="semantics" data-weight="12" aria-labelledby="sgeo-semantics-title">
-  <header class="scoring-card-header"><h3 id="sgeo-semantics-title">可理解：结构化数据与TDK</h3><span class="scoring-weight">12%</span></header>
-  <p class="scoring-basis">全局满分分配 12分 · 共 4 项</p>
-  <ul class="scoring-rules">
-<li class="scoring-rule" data-sgeo-check="SGEO-021" data-points="4"><span class="scoring-rule-label">页面TDK与HTML lang元数据</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">Title 页面标题，Meta Description，跨页去重，HTML Lang 标签</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-022" data-points="2"><span class="scoring-rule-label">实体命名、@id与权威关联（sameAs等）</span><strong class="scoring-rule-value">2分</strong><p class="scoring-rule-note">实体命名与 @id，sameAs/about/mentions，BreadcrumbList</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-023" data-points="4"><span class="scoring-rule-label">适用Schema.org与正文一致性</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">结构化数据，JSON-LD / Microdata / RDFa，业务模板 Schema，Schema 与正文一致</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-030" data-points="2"><span class="scoring-rule-label">多语言与区域标记（Hreflang与互返校验）</span><strong class="scoring-rule-value">2分</strong><p class="scoring-rule-note">Hreflang 标签，自引用与相互回指，x-default，单语 N/A</p></li>
-</ul></article>
-<article class="scoring-card" data-sgeo-dimension="answers" data-weight="20" aria-labelledby="sgeo-answers-title">
-  <header class="scoring-card-header"><h3 id="sgeo-answers-title">可引用：内容SEO与答案适配</h3><span class="scoring-weight">20%</span></header>
-  <p class="scoring-basis">全局满分分配 20分 · 共 6 项</p>
-  <ul class="scoring-rules">
-<li class="scoring-rule" data-sgeo-check="SGEO-012" data-points="3"><span class="scoring-rule-label">单H1规范与Title/H1主题聚焦</span><strong class="scoring-rule-value">3分</strong><p class="scoring-rule-note">唯一 H1 标签，空标题排查，Title/H1 与正文主题一致</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-013" data-points="4"><span class="scoring-rule-label">首段结论前置与问答/TL;DR摘要结构</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">答案块，定义块，首句直答，Q&amp;A 问答标题与 TL;DR</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-014" data-points="4"><span class="scoring-rule-label">标题层级规范（H1–H6）与段落自包含性</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">H 标签层级（H1–H6），内容分块与自包含段落，长文目录（TOC）</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-015" data-points="4"><span class="scoring-rule-label">模板内容充实度与页面任务核心信息</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">模板内容充实度，薄内容排查，产品/文档/对比核心信息</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-032" data-points="3"><span class="scoring-rule-label">跨页重复正文去重</span><strong class="scoring-rule-value">3分</strong><p class="scoring-rule-note">跨页重复正文，同语言同模板 5-gram 相似度去重</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-016" data-points="2"><span class="scoring-rule-label">具象量化表达与单页低冗余</span><strong class="scoring-rule-value">2分</strong><p class="scoring-rule-note">量化数据与规格范围，单页低冗余，反空泛营销表达</p></li>
-</ul></article>
-<article class="scoring-card" data-sgeo-dimension="trust" data-weight="15" aria-labelledby="sgeo-trust-title">
-  <header class="scoring-card-header"><h3 id="sgeo-trust-title">可推荐：E-E-A-T与时效</h3><span class="scoring-weight">15%</span></header>
-  <p class="scoring-basis">全局满分分配 15分 · 共 4 项</p>
-  <ul class="scoring-rules">
-<li class="scoring-rule" data-sgeo-check="SGEO-017" data-points="4"><span class="scoring-rule-label">官方发布主体、作者、责任团队与合规信任页</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">Who 作者身份与简介，官方发布主体，联系方式，隐私/条款/退款页</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-018" data-points="5"><span class="scoring-rule-label">关键主张与数据出处可追溯</span><strong class="scoring-rule-value">5分</strong><p class="scoring-rule-note">统计信息与来源引用，行内出处与参考来源区，专家信号与研究方法</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-019" data-points="4"><span class="scoring-rule-label">机器可读时效性与版本/报价明确度</span><strong class="scoring-rule-value">4分</strong><p class="scoring-rule-note">datePublished/dateModified，可见发布/更新日期，适用版本，产品报价</p></li>
-<li class="scoring-rule" data-sgeo-check="SGEO-020" data-points="2"><span class="scoring-rule-label">跨页面关键实体与事实一致性</span><strong class="scoring-rule-value">2分</strong><p class="scoring-rule-note">跨页实体一致，组织名与 @id 校验，同产品报价冲突排查</p></li>
-</ul></article>
-</div>
+        <p class="doc-note">SGEO 复用 GEO 采集的证据，全面融合 SEO 深度检测（混合内容/安全头、渲染资源放行、站内坏链与 nofollow、Sitemap/Canonical/Noindex 交叉冲突、图片 Alt 与尺寸防 CLS、渲染 DOM TDK/Schema 一致性、Hreflang 互返、跨页正文去重及合规信任页），不使用 SEO、GEO 总分或维度分做平均。</p>
+        {{ scoring_cards(catalogs.sgeo) }}
         <h3 class="subheading">统一计分与 v3 核心升级</h3>
         <ul><li>按页面类型等权、同类型页面等权汇总；失败页面保留在样本中。每项检查按实际适用页面计算，不适用项在维度内归一。</li>
 <li>维度顺序统一采用四阶段 × 六维架构：「可获取（技术SEO → 索引与站内架构） → 可理解（渲染与内容提取 → 结构化数据与TDK） → 可引用（内容SEO与答案适配） → 可推荐（E-E-A-T与时效）」，与 GEO 评分保持一致。</li>
@@ -832,20 +644,20 @@
 <li><strong>6 项不计分辅助复核与观测（<code>result.sgeo.advisories</code>）</strong>：GA4/GTM/GSC 数据监测、Open Graph/Twitter Card 社交标签、Core Web Vitals（PSI/CrUX 字段观测，缺失标待补查不卡死 <code>ready</code>）、目标关键词相关性与重复词风险（支持 <code>target_keywords</code>）、外部实体（Wikipedia/Wikidata）与第三方平台主页（LinkedIn/Crunchbase/G2/Trustpilot 等）、移动端双端一致性与外链 <code>sponsored</code>/<code>ugc</code>。</li>
 <li>未完成的渲染对照保留待核验；结构代理检查不能代替实际人工事实核查。</li></ul>
         <dl class="scoring-fields"><dt>任务类型</dt><dd><code>site_geo_audit</code>（沿用原标识）</dd><dt>统一分数</dt><dd><code>result.sgeo.score</code> / <code>summary.sgeo_score</code></dd><dt>兼容别名</dt><dd><code>summary.overall_score</code> / <code>summary.combined_score</code> 均指 SGEO 分</dd><dt>诊断详情</dt><dd><code>result.sgeo.dimensions</code> / <code>pages</code> / <code>blockers</code> / <code>coverage</code> / <code>advisories</code></dd></dl>
-        <p class="doc-note">SGEO 是站内搜索与生成式引擎就绪度，实际收录、排名与 AI 引用需独立观测。比较前后变化时，应保持评分版本、页面集合与采样设置一致。缓存按 <code>onsite-sgeo-v3</code> 自动与历史 v1/v2 隔离。</p>
+        <p class="doc-note">SGEO 是站内搜索与生成式引擎就绪度，实际收录、排名与 AI 引用需独立观测。比较前后变化时，应保持评分版本、页面集合与采样设置一致。不同评分版本的任务使用独立缓存。</p>
         <p class="doc-note">设计依据：<a href="https://developers.google.com/search/docs/appearance/ai-features" target="_blank" rel="noreferrer">Google 对 AI 搜索功能的基础优化说明</a>；分值和权重为本产品的诊断规则。</p>
       </section>
 
       <section class="doc-section" id="data-sources" data-doc-section aria-labelledby="data-sources-title">
         <h2 id="data-sources-title">数据来源与运行机制</h2>
         <h3 class="subheading">汇总层维度业务落成：SEO、GEO与SGEO任务的运行机制</h3>
-        <ul><li>GEO与SGEO不请求Semrush。SGEO只采集一批页面证据，复用共用检查的观察结果并补充全部站内 SEO 深度信号与 6 项辅助复核；不再并行运行两套完整评分。</li>
+        <ul><li>单独执行 GEO 或 SGEO 时不请求 Semrush。SGEO 复用基础检查的页面证据并补充站内 SEO 信号。只在 <code>include_all=true</code> 时额外返回独立的 SEO 与 GEO 报告。</li>
 <li>外链质量、第三方品牌资料、GA4/GSC、Core Web Vitals 观测与社交卡片在 SGEO 中作为不计分辅助诊断输出。</li>
 <li>Content-Signal / LLM-Policy 解析后展示在证据与辅助面板中（仅在显式误设 <code>search=no</code> 或 <code>ai-input=no</code> 时告警/扣分）；训练授权、外链、社交卡片、一般安全头、平台推测分均不进入GEO总分。Schema按页面类型检查适用性、实体关联与可见内容一致，不累计非标准类型。</li>
 <li>实际收录、真实AI引用、品牌提及、流量与转化作为Observation独立展示；不因缺少这些站外观测扣站内GEO分。</li>
-<li>SEO 使用 {{ seo_version }} 评分规则。历史 SEO 报告使用生成时的评分版本。GEO 使用 onsite-geo-v3，SGEO 使用 onsite-sgeo-v3。比较历次得分时请使用相同版本。</li>
+<li>三类评分版本分别为 {% for kind, catalog in catalogs.items() %}{{ kind|upper }} <code>{{ catalog.scoring_version }}</code>{{ "、" if not loop.last else "。" }}{% endfor %}复测时请核对同一诊断类型的规则版本、目录指纹和采样条件。</li>
 <li>结果缓存按任务类型、评分版本、页面数量、语言和审计模式隔离；站点 SEO 缓存还区分渲染、PSI 和目标关键词配置；force_refresh=true绕过结果和站点快照缓存。渲染需ALLOW_PLAYWRIGHT=true及Chromium；启用后会增加浏览器测量耗时。</li>
-<li>premium在SEO/内容审计中沿用AI增强；GEO与SGEO分值始终规则驱动，llm_enhanced=false，不以模型推断填补未知事实。</li>
+<li>三种站点诊断都由规则计分。premium 下 SEO 仅在计分后追加 AI 解读，模型不可用时保留原结果。GEO 和 SGEO 的 llm_enhanced=false。独立的内容审计仍可使用 AI 增强。</li>
 <li>历史/audit/full及五模块仍输出geo-audit-v3，兼容旧接入；旧版引用概率与AI认知百分比属于规则推算，不是观测数据，新任务不输出。</li></ul>
       </section>
 

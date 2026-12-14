@@ -1,4 +1,4 @@
 interface:
-  display_name: "SGEO 网站六维诊断"
-  short_description: "按 SGEO 规则生成分享页样式的 HTML、六维评分和 Excel 整改表"
-  default_prompt: "使用 $audit-sgeo 诊断指定市场的网站，生成独立 HTML 站点诊断报告和 Excel 问题表，列出六维分数、雷达图、逐页证据及站点链接。"
+  display_name: "DTCPack 网站诊断"
+  short_description: "直连诊断服务，按 SEO、GEO、SGEO 生成六维评分、HTML 和 Excel"
+  default_prompt: "使用 $audit-sgeo 诊断指定市场的网站，按需选择 SEO、GEO、SGEO 或同批三种报告，提供六维分数、雷达图、逐页证据及整改表。"

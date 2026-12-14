@@ -210,6 +210,8 @@ cookies.json
 *test.py
 *.json
 !/premium-ui.json
+!/codex-plugin/plugin.json
+!/codex-plugin/example.json
 *.zip
 json_ld/
 tmp/
