@@ -27,7 +27,9 @@ router = APIRouter(tags=["demo"])
 TEMPLATE_PATH = Path(__file__).resolve().parents[2] / "web" / "templates" / "demo.html"
 templates = Jinja2Templates(directory=TEMPLATE_PATH.parent)
 API_DOC_TEMPLATE_PATH = Path(__file__).resolve().parents[2] / "web" / "templates" / "api-doc.html"
-CRAWLER_TEST_URL = "http://101.33.118.104:8765/crawler-test"
+SITE_SPIDER_URL = "http://101.33.118.104:8765/"
+CRAWLER_TEST_URL = f"{SITE_SPIDER_URL}crawler-test"
+templates.env.globals.update(site_spider_url=SITE_SPIDER_URL, crawler_test_url=CRAWLER_TEST_URL)
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -40,7 +42,7 @@ async def demo_page(request: Request) -> HTMLResponse:
     - app/web/static/js/demo/
     """
     return templates.TemplateResponse(
-        request=request, name=TEMPLATE_PATH.name, context={"crawler_test_url": CRAWLER_TEST_URL},
+        request=request, name=TEMPLATE_PATH.name, context={"active_page": "audit"},
     )
 
 
@@ -67,7 +69,7 @@ async def api_doc_page(request: Request) -> HTMLResponse:
         "report_schema_version": AUDIT_REPORT_SCHEMA_VERSION,
         "seo_rules": RULES, "seo_names": DIMENSION_NAMES,
         "seo_weights": WEIGHT_PERCENT, "seo_advisories": ADVISORIES,
-        "crawler_test_url": CRAWLER_TEST_URL,
+        "active_page": "docs",
     })
 
 

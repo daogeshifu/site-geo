@@ -259,7 +259,8 @@ function syncSubmitButtonState() {
     return;
   }
   btn.disabled = !demoTokenVerified;
-  btn.innerHTML = demoTokenVerified ? '开始审计' : '输入 Token 后可开始审计';
+  btn.textContent = '开始审计';
+  btn.title = demoTokenVerified ? '' : '请先验证访问令牌';
 }
 
 function setSubmitBusy(label) {
@@ -345,8 +346,8 @@ async function verifyDemoToken({ silent = false } = {}) {
     setDemoAccessState({
       badgeText: '待验证',
       badgeClass: 'b-default',
-      description: '当前 demo 受 token 保护。请先输入 DEMO_ACCESS_TOKEN 对应的值，再开始任务。',
-      hint: '输入并验证 token 后，页面才会解锁创建任务、轮询状态、查看图谱和导出报告。'
+      description: '请输入访问令牌（DEMO_ACCESS_TOKEN）。',
+      hint: '验证后可开始审计、查看进度和导出报告。'
     });
     syncSubmitButtonState();
     if (!silent) showToast('请先输入 demo token');
@@ -424,8 +425,8 @@ async function initDemoAccess() {
     setDemoAccessState({
       badgeText: '待验证',
       badgeClass: 'b-default',
-      description: '当前 demo 受 token 保护。请先输入 DEMO_ACCESS_TOKEN 对应的值，再开始任务。',
-      hint: '验证通过后，开始审计、轮询状态、知识图谱和导出报告才会解锁。'
+      description: '请输入访问令牌（DEMO_ACCESS_TOKEN）。',
+      hint: '验证后可开始审计、查看进度和导出报告。'
     });
   } catch (err) {
     demoTokenRequired = true;
@@ -577,7 +578,12 @@ function renderReport(task) {
     host.className = 'report-empty placeholder';
     const running = ['queued', 'running'].includes(task?.status);
     const failed = task?.status === 'failed';
-    host.innerHTML = `<div class="empty-orbit ${running ? 'is-scanning' : ''}"><span>G.</span><i></i><b></b></div><span class="workspace-kicker">${running ? 'ANALYSIS IN PROGRESS' : failed ? 'AUDIT INTERRUPTED' : 'YOUR NEXT OPPORTUNITY'}</span><h3>${escapeHtml(failed ? tx(lang, '本次审计未能完成', 'Audit could not be completed') : running ? tx(lang, '正在发现站点的优化机会', 'Discovering opportunities for your site') : tx(lang, '发现网站的下一次增长机会', 'Discover your next growth opportunity'))}</h3><p>${escapeHtml(failed ? task.error || tx(lang, '请检查目标 URL 后重试。', 'Check the target URL and try again.') : running ? tx(lang, '页面抓取与诊断正在进行，报告将在完成后自动呈现。', 'Crawling and analysis are underway. Your report will appear automatically.') : tx(lang, '输入站点 URL，开始一次全面的搜索健康检查。', 'Enter a site URL to start a search health check.'))}</p><div class="empty-capabilities"><span>01 · ${tx(lang, '六维健康评分', 'Health scores')}</span><span>02 · ${tx(lang, '页面抓取证据', 'Page evidence')}</span><span>03 · ${tx(lang, '优先行动建议', 'Prioritized actions')}</span></div>`;
+    const title = failed ? tx(lang, '本次审计未能完成', 'Audit could not be completed')
+      : running ? tx(lang, '正在审计', 'Audit in progress') : '';
+    const message = failed ? task.error || tx(lang, '请检查目标 URL 后重试。', 'Check the target URL and try again.')
+      : running ? tx(lang, '审计完成后，报告将在这里自动显示。', 'Your report will appear when the audit finishes.')
+      : tx(lang, '输入网址并开始审计后，诊断结果会显示在这里。', 'Enter a URL and start an audit to see results here.');
+    host.innerHTML = (title ? `<h3>${escapeHtml(title)}</h3>` : '') + escapeHtml(message);
     return;
   }
   if (task?.audit_scope === 'page' || result.audit_scope === 'page') {
@@ -1017,6 +1023,7 @@ function renderTimeline(steps) {
           hint: '查看和导出已完成报告无需 Token；发起新诊断仍需验证。'
         });
       }
+      if (task.status === 'completed') $('audit-results').scrollIntoView({ block: 'start' });
       if (['queued', 'running', 'pending'].includes(task.status)) {
         setSubmitBusy('审计中…');
         ensureAllGraphPolling(task);
@@ -1237,6 +1244,15 @@ function renderTimeline(steps) {
   }
 
   /* ── Events ── */
+  // Avoid adding hash entries to the task history, which reloads on popstate.
+  $('view-results').addEventListener('click', () => {
+    $('audit-results').focus({ preventScroll: true });
+    $('audit-results').scrollIntoView({ block: 'start' });
+  });
+  $('back-to-config').addEventListener('click', () => {
+    $('url').focus({ preventScroll: true });
+    $('audit-config').scrollIntoView({ block: 'start' });
+  });
   $('verify-token-btn').addEventListener('click', () => {
     verifyDemoToken()
       .then(verified => verified && !currentTaskId ? restoreTaskFromLocation(getTaskIdFromLocation()) : null)
@@ -1252,8 +1268,8 @@ function renderTimeline(steps) {
     setDemoAccessState({
       badgeText: '待验证',
       badgeClass: 'b-default',
-      description: '当前 demo 受 token 保护。请先输入 DEMO_ACCESS_TOKEN 对应的值，再开始任务。',
-      hint: 'token 输入发生变化后，需要重新点击“验证 Token”。'
+      description: '请输入访问令牌（DEMO_ACCESS_TOKEN）。',
+      hint: '令牌已更改，请重新验证。'
     });
     syncSubmitButtonState();
   });

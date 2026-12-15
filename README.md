@@ -74,7 +74,9 @@ ALLOW_PLAYWRIGHT=true ./start.sh
 
 未启用或无法完成时，对应规则为待核验。当前模拟不来自真实搜索/AI爬虫IP，不模拟当地网络位置。
 
-多平台爬虫模拟由 [Site Spider](http://101.33.118.104:8765/crawler-test) 提供。首页和开发文档直接链接到该工具。旧地址 `/crawler-test`、`/google-crawler-test` 和 `/crawler-test/{platform_id}` 返回 302 跳转，仅保留 `url` 和 `agent` 两个预填参数。
+审计首页和 API 文档共用顶部导航。站点审计（`/`）和 API 文档（`/api-doc`）使用当前服务，[站点爬取](http://101.33.118.104:8765/) 和 [爬虫模拟](http://101.33.118.104:8765/crawler-test) 直达 Site Spider。
+
+旧地址 `/crawler-test`、`/google-crawler-test` 和 `/crawler-test/{platform_id}` 返回 302 跳转，仅保留 `url` 和 `agent` 两个预填参数。
 
 8023 不再提供多平台模拟 API。仅保留需要认证的 `POST /api/v1/google-crawler/test`，供 IDTCPack 的旧版 Google 检测工具使用。站点诊断仍在 8023 内采集抓取和渲染证据。
 

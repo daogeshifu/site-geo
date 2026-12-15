@@ -8,7 +8,8 @@ from app.main import app
 
 
 client = TestClient(app, follow_redirects=False)
-DESTINATION = "http://101.33.118.104:8765/crawler-test"
+SPIDER_HOME = "http://101.33.118.104:8765/"
+DESTINATION = SPIDER_HOME + "crawler-test"
 
 
 @pytest.mark.parametrize("path", ["/", "/api-doc"])
@@ -17,8 +18,33 @@ def test_navigation_links_directly_to_site_spider(path):
     assert response.status_code == 200
     page = BeautifulSoup(response.text, "html.parser")
     links = page.select('nav[aria-label="主导航"] a')
-    assert [a["href"] for a in links if a.get_text(strip=True) == "爬虫模拟"] == [DESTINATION]
+    assert [(a.get_text(strip=True), a["href"]) for a in links] == [
+        ("站点审计", "/"),
+        ("站点爬取", SPIDER_HOME),
+        ("爬虫模拟", DESTINATION),
+        ("API 文档", "/api-doc"),
+    ]
+    assert [a["href"] for a in links if a.get("aria-current") == "page"] == [path]
+    for link in links[1:3]:
+        assert "noreferrer" in link.get("rel", [])
     assert not page.select('a[href^="/crawler-test"], a[href^="/google-crawler-test"]')
+    assert page.select_one('link[rel="stylesheet"][href^="/static/css/navigation.css"]')
+    assert page.select_one('header img[src^="/static/brand.svg"]')
+
+    sprite = client.get("/static/icons.svg")
+    assert sprite.status_code == 200
+    symbols = {s["id"] for s in BeautifulSoup(sprite.content, "xml").select("symbol[id]")}
+    for link in links:
+        icons = link.select("svg use")
+        assert icons
+        for icon in icons:
+            ref = urlsplit(icon["href"])
+            assert ref.path == "/static/icons.svg" and ref.fragment in symbols
+
+
+@pytest.mark.parametrize("path", ["/static/brand.svg", "/static/css/navigation.css"])
+def test_navigation_assets_are_served(path):
+    assert client.get(path).status_code == 200
 
 
 @pytest.mark.parametrize("method", ["GET", "HEAD"])

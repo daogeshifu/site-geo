@@ -12,7 +12,7 @@
 .diagnostic-report a { color: #126d78; text-underline-offset: 3px; overflow-wrap: anywhere; }
 .diagnostic-report code { font-family: var(--dr-mono); font-size: 11px; color: #546e7a; background: #f2f6f8; padding: 2px 5px; border-radius: 4px; }
 .diagnostic-report [hidden] { display: none !important; }
-.diagnostic-report :is(section,details,aside)[id] { scroll-margin-top: 70px; }
+.diagnostic-report :is(section,details,aside)[id] { scroll-margin-top: calc(var(--header-height, 68px) + 12px); }
 
 /* Header & Overview */
 .dr-heading { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 9px 2px 0; }

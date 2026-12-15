@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="description" content="GEO Audit API 接入文档，包含异步网站审计、任务查询、页面证据与评分规则。" />
   <title>API 文档 · GEO Audit</title>
-  <link rel="stylesheet" href="/static/css/api-doc.css?v=20261213-site-audit" />
+  <link rel="icon" href="/static/brand.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/static/css/api-doc.css?v=20261215-workspace" />
+  <link rel="stylesheet" href="/static/css/navigation.css?v=20261215" />
   <script src="/static/js/api-doc.js?v=20261213-site-audit" defer></script>
 </head>
 <body>
@@ -18,16 +20,7 @@
   </svg>
   <a class="skip-link" href="#main-content">跳至文档正文</a>
 
-  <header class="docs-header">
-    <a class="brand" href="/" aria-label="GEO Audit 首页"><span class="brand-mark" aria-hidden="true">G</span><strong>GEO Audit</strong></a>
-    <span class="header-divider" aria-hidden="true"></span>
-    <a class="header-title" href="/api-doc" aria-current="page">开发文档</a>
-    <nav class="header-links" aria-label="主导航">
-      <a class="product-link" href="/">网站诊断</a>
-      <a class="product-link" href="{{ crawler_test_url }}" rel="noreferrer">爬虫模拟</a>
-      <a class="button button-primary button-small" href="/docs" target="_blank" rel="noreferrer">API 调试<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a>
-    </nav>
-  </header>
+  {% include "navigation.html" %}
 
   <div class="mobile-docs-bar">
     <button class="docs-menu-toggle" type="button" aria-expanded="false" aria-controls="docs-sidebar" hidden><svg class="icon" aria-hidden="true"><use href="#icon-menu" /></svg><span>文档目录</span><span class="mobile-current" id="mobile-current">快速开始</span><svg class="icon menu-chevron" aria-hidden="true"><use href="#icon-chevron" /></svg></button>
@@ -50,7 +43,7 @@
         </div>
         <div class="nav-group"><p class="nav-group-title">诊断说明</p><a href="#seo-checklist">检测清单说明<span class="nav-count">26</span></a><a href="#seo-scoring">SEO 评分规则</a><a href="#geo-scoring">GEO 评分规则</a><a href="#sgeo-scoring">SGEO 评分规则</a><a href="#data-sources">数据来源与运行机制</a></div>
       </nav>
-      <div class="sidebar-tools"><a href="/openapi.json" target="_blank" rel="noreferrer">OpenAPI 规范<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a><a href="/health" target="_blank" rel="noreferrer">服务状态<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a></div>
+      <div class="sidebar-tools"><a href="/docs" target="_blank" rel="noreferrer">API 调试<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a><a href="/openapi.json" target="_blank" rel="noreferrer">OpenAPI 规范<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a><a href="/health" target="_blank" rel="noreferrer">服务状态<svg class="icon" aria-hidden="true"><use href="#icon-external" /></svg></a></div>
     </aside>
 
     <main class="docs-main" id="main-content" tabindex="-1">
